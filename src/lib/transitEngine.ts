@@ -325,10 +325,16 @@ async function reloadFromMongo(): Promise<void> {
     farePerLuggageInr: sh.farePerLuggageInr ?? 10,
     routeId: sh.routeId,
     driverName: sh.driverName,
+    driverId: sh.driverId || "1001",
     capacity: sh.capacity,
     wheelchairAccessible: Boolean(sh.wheelchairAccessible),
     occupancy: sh.occupancy,
     status: sh.status,
+    seekingPassengers:
+      typeof sh.seekingPassengers === "number" ? sh.seekingPassengers : 4,
+    fromStopId: sh.fromStopId || "",
+    toStopId: sh.toStopId || "",
+    inBatteryBay: Boolean(sh.inBatteryBay),
     progress: sh.progress,
     speedKmph: sh.speedKmph,
     batteryPct: sh.batteryPct,
@@ -339,6 +345,9 @@ async function reloadFromMongo(): Promise<void> {
     headingDeg: sh.headingDeg,
     currentStopId: sh.currentStopId || "",
     nextStopId: sh.nextStopId || "",
+    lastBroadcastAt: sh.lastBroadcastAt
+      ? new Date(sh.lastBroadcastAt).toISOString()
+      : undefined,
     lastPingAt: new Date(sh.lastPingAt || Date.now()).toISOString(),
   }));
 
@@ -716,6 +725,14 @@ function computeStopEtas(
           etaSeconds,
           occupancy: sh.occupancy,
           status: sh.status,
+          driverName: sh.driverName,
+          driverId: sh.driverId,
+          seekingPassengers: sh.seekingPassengers,
+          fromStopId: sh.fromStopId,
+          toStopId: sh.toStopId,
+          inBatteryBay: sh.inBatteryBay,
+          currentStopId: sh.currentStopId,
+          lastBroadcastAt: sh.lastBroadcastAt,
           wheelchairAccessible: sh.wheelchairAccessible,
           confidence: sh.status === "active" ? "live" : "scheduled",
           isBunchingLead: Boolean(leadAlert),
@@ -805,38 +822,107 @@ export async function updateShuttleState(input: {
   status?: ShuttleStatus;
   speedKmph?: number;
   advanceTick?: boolean;
+  driverName?: string;
+  driverId?: string;
+  seekingPassengers?: number;
+  fromStopId?: string;
+  toStopId?: string;
+  inBatteryBay?: boolean;
+  waitingStopId?: string;
+  isBroadcast?: boolean;
 }): Promise<TransitSnapshot> {
   await ensureInitialized();
   const shuttle = state.shuttles.find((s) => s.shuttleId === input.shuttleId);
   if (shuttle) {
     const route = state.routes.find((r) => r.routeId === shuttle.routeId);
-    if (input.occupancy) shuttle.occupancy = input.occupancy;
-    if (input.status) {
+    if (input.driverName) shuttle.driverName = input.driverName.trim();
+    if (input.driverId) shuttle.driverId = input.driverId.trim();
+    if (typeof input.seekingPassengers === "number") {
+      shuttle.seekingPassengers = Math.max(0, input.seekingPassengers);
+    }
+    if (typeof input.fromStopId === "string") shuttle.fromStopId = input.fromStopId;
+    if (typeof input.toStopId === "string") shuttle.toStopId = input.toStopId;
+    if (typeof input.inBatteryBay === "boolean") {
+      shuttle.inBatteryBay = input.inBatteryBay;
+    }
+
+    if (input.occupancy) {
+      shuttle.occupancy = input.occupancy;
+    } else if (typeof input.seekingPassengers === "number" && !input.inBatteryBay) {
+      shuttle.occupancy =
+        input.seekingPassengers === 0
+          ? "full"
+          : input.seekingPassengers >= 3
+          ? "seats"
+          : "standing";
+    }
+
+    if (input.inBatteryBay) {
+      shuttle.status = "charging";
+      shuttle.occupancy = "out_of_service";
+      shuttle.seekingPassengers = 0;
+      shuttle.speedKmph = 0;
+      if (input.waitingStopId) {
+        shuttle.currentStopId = input.waitingStopId;
+      }
+    } else if (input.status) {
       shuttle.status = input.status;
       if (input.status === "boarding") {
-        // Snap nearest stop or current nextStopId as boarding stop
-        let nearestId = shuttle.nextStopId || route?.stopOrder[0] || "";
-        let bestDist = Infinity;
-        for (const sid of route?.stopOrder || []) {
-          const st = state.stops.find((s) => s.stopId === sid);
-          if (!st) continue;
-          const d = Math.hypot(st.x - shuttle.x, st.y - shuttle.y);
-          if (d < bestDist) {
-            bestDist = d;
-            nearestId = st.stopId;
+        let targetStop = input.waitingStopId
+          ? state.stops.find((s) => s.stopId === input.waitingStopId)
+          : undefined;
+        if (!targetStop) {
+          let nearestId = shuttle.nextStopId || route?.stopOrder[0] || "";
+          let bestDist = Infinity;
+          for (const sid of route?.stopOrder || []) {
+            const st = state.stops.find((s) => s.stopId === sid);
+            if (!st) continue;
+            const d = Math.hypot(st.x - shuttle.x, st.y - shuttle.y);
+            if (d < bestDist) {
+              bestDist = d;
+              nearestId = st.stopId;
+            }
+          }
+          targetStop = state.stops.find((s) => s.stopId === nearestId);
+        }
+        if (targetStop) {
+          shuttle.currentStopId = targetStop.stopId;
+          shuttle.x = targetStop.x;
+          shuttle.y = targetStop.y;
+          shuttle.lat = targetStop.lat;
+          shuttle.lng = targetStop.lng;
+          if (route) {
+            shuttle.progress = getStopProgressOnRoute(targetStop, route);
           }
         }
-        shuttle.currentStopId = nearestId;
+        shuttle.nextStopId =
+          input.toStopId ||
+          (route ? findNextStopForShuttle(shuttle, route) : shuttle.nextStopId);
         shuttle.speedKmph = 0;
         state.boardingTicksLeft[shuttle.shuttleId] = 15; // 30s manual boarding hold
       } else if (input.status === "active") {
         shuttle.currentStopId = "";
         shuttle.speedKmph = shuttle.vehicleType === "toy_train" ? 15 : 19;
-        if (route) shuttle.nextStopId = findNextStopForShuttle(shuttle, route);
+        shuttle.nextStopId =
+          input.toStopId ||
+          (route ? findNextStopForShuttle(shuttle, route) : shuttle.nextStopId);
       } else {
         shuttle.speedKmph = 0;
       }
+    } else if (input.waitingStopId) {
+      const waitStop = state.stops.find((s) => s.stopId === input.waitingStopId);
+      if (waitStop) {
+        shuttle.status = "boarding";
+        shuttle.currentStopId = waitStop.stopId;
+        shuttle.x = waitStop.x;
+        shuttle.y = waitStop.y;
+        shuttle.lat = waitStop.lat;
+        shuttle.lng = waitStop.lng;
+        shuttle.speedKmph = 0;
+        state.boardingTicksLeft[shuttle.shuttleId] = 15;
+      }
     }
+
     if (typeof input.speedKmph === "number") shuttle.speedKmph = input.speedKmph;
     if (input.advanceTick && route) {
       shuttle.progress = (shuttle.progress + 0.04) % 1;
@@ -849,13 +935,24 @@ export async function updateShuttleState(input: {
       shuttle.lng = geo.lng;
       shuttle.nextStopId = findNextStopForShuttle(shuttle, route);
     }
-    shuttle.lastPingAt = new Date().toISOString();
+
+    const nowIso = new Date().toISOString();
+    if (input.isBroadcast) {
+      shuttle.lastBroadcastAt = nowIso;
+    }
+    shuttle.lastPingAt = nowIso;
 
     if (state.dbMode === "mongodb") {
       await ShuttleModel.updateOne(
         { shuttleId: shuttle.shuttleId },
         {
           $set: {
+            driverName: shuttle.driverName,
+            driverId: shuttle.driverId || "",
+            seekingPassengers: shuttle.seekingPassengers ?? 0,
+            fromStopId: shuttle.fromStopId || "",
+            toStopId: shuttle.toStopId || "",
+            inBatteryBay: Boolean(shuttle.inBatteryBay),
             occupancy: shuttle.occupancy,
             status: shuttle.status,
             speedKmph: shuttle.speedKmph,
@@ -867,6 +964,9 @@ export async function updateShuttleState(input: {
             lat: shuttle.lat,
             lng: shuttle.lng,
             headingDeg: shuttle.headingDeg,
+            ...(shuttle.lastBroadcastAt
+              ? { lastBroadcastAt: new Date(shuttle.lastBroadcastAt) }
+              : {}),
             lastPingAt: new Date(shuttle.lastPingAt),
           },
         }

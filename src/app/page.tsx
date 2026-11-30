@@ -709,134 +709,221 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Live Fleet Tracker: Waiting for Passengers vs. On the Move */}
+        {/* Live Fleet Tracker: Latest Driver Broadcast + Waiting vs. On the Move */}
         {snapshot && (
-          <section className="mt-8 grid gap-6 lg:grid-cols-12">
-            {/* Waiting for Passengers Now */}
-            <div className="rounded-2xl border border-teal-200 bg-teal-50/30 p-5 shadow-xs lg:col-span-5">
-              <div className="mb-4 flex items-center justify-between border-b border-teal-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-teal-600 animate-pulse" />
-                  <h2 className="text-base font-bold text-slate-900">
-                    Waiting for Passengers Now ({boardingShuttles.length})
-                  </h2>
+          <div className="mt-8 space-y-6">
+            {(() => {
+              const latestBroadcasts = [...snapshot.shuttles]
+                .filter((s) => Boolean(s.lastBroadcastAt))
+                .sort(
+                  (a, b) =>
+                    new Date(b.lastBroadcastAt || 0).getTime() -
+                    new Date(a.lastBroadcastAt || 0).getTime()
+                );
+              const latest = latestBroadcasts[0];
+              if (!latest) return null;
+              return (
+                <section className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-700 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                        ● Latest Driver Live Broadcast
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {latest.label} ({latest.shortCode})
+                      </span>
+                      <VehicleTypeBadge vehicleType={latest.vehicleType} />
+                      <span className="text-xs font-semibold text-slate-700">
+                        Driver: {latest.driverName}{" "}
+                        {latest.driverId && (
+                          <span className="font-mono text-blue-800">
+                            #{latest.driverId}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {latest.inBatteryBay ? (
+                        <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-bold text-amber-900">
+                          ⚡ In Battery Bay
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 font-bold text-teal-800">
+                          Seeking {latest.seekingPassengers ?? 0} passengers
+                        </span>
+                      )}
+                      {latest.fromStopId && latest.toStopId && (
+                        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-semibold text-slate-700">
+                          {stopNameMap[latest.fromStopId] || latest.fromStopId}{" "}
+                          → {stopNameMap[latest.toStopId] || latest.toStopId}
+                        </span>
+                      )}
+                      {latest.currentStopId && !latest.inBatteryBay && (
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
+                          Waiting at{" "}
+                          {stopNameMap[latest.currentStopId] ||
+                            latest.currentStopId}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
+
+            <section className="grid gap-6 lg:grid-cols-12">
+              {/* Waiting for Passengers Now */}
+              <div className="rounded-2xl border border-teal-200 bg-teal-50/30 p-5 shadow-xs lg:col-span-5">
+                <div className="mb-4 flex items-center justify-between border-b border-teal-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-teal-600 animate-pulse" />
+                    <h2 className="text-base font-bold text-slate-900">
+                      Waiting for Passengers Now ({boardingShuttles.length})
+                    </h2>
+                  </div>
+                  <span className="text-[11px] font-semibold text-teal-800">
+                    Boardable Right Now
+                  </span>
                 </div>
-                <span className="text-[11px] font-semibold text-teal-800">
-                  Boardable Right Now
-                </span>
+
+                {boardingShuttles.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-teal-200 bg-white p-5 text-center text-xs text-slate-500">
+                    All vehicles are currently moving between stops — watch the
+                    live locations on the right.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {boardingShuttles.map((sh) => {
+                      const stopLabel =
+                        stopNameMap[sh.currentStopId || ""] || "Campus Stop";
+                      return (
+                        <div
+                          key={sh.shuttleId}
+                          onClick={() => {
+                            if (sh.currentStopId)
+                              setSelectedStopId(sh.currentStopId);
+                            setSelectedShuttleId(sh.shuttleId);
+                          }}
+                          className="cursor-pointer rounded-xl border border-teal-200 bg-white p-4 shadow-2xs transition hover:border-teal-400"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded-lg bg-teal-700 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                                {sh.shortCode}
+                              </span>
+                              <span className="font-bold text-slate-900">
+                                {sh.label}
+                              </span>
+                              <VehicleTypeBadge vehicleType={sh.vehicleType} />
+                            </div>
+                            <OccupancyBadge occupancy={sh.occupancy} />
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-teal-800">
+                              ● Waiting at {stopLabel}
+                            </span>
+                            <span className="font-mono font-semibold text-slate-700">
+                              Seeking {sh.seekingPassengers ?? 4} seats
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                            <span>
+                              Driver: {sh.driverName}
+                              {sh.driverId ? ` (#${sh.driverId})` : ""}
+                            </span>
+                            <span className="font-mono">
+                              {sh.fromStopId && sh.toStopId
+                                ? `${stopNameMap[sh.fromStopId] || sh.fromStopId} → ${stopNameMap[sh.toStopId] || sh.toStopId}`
+                                : `Next → ${stopNameMap[sh.nextStopId || ""] || "Loop"}`}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              {boardingShuttles.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-teal-200 bg-white p-5 text-center text-xs text-slate-500">
-                  All vehicles are currently moving between stops — watch the
-                  live locations on the right.
+              {/* Other Shuttles Live Locations */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
+                <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Navigation className="h-4 w-4 text-blue-700" />
+                    <h2 className="text-base font-bold text-slate-900">
+                      Live Moving Vehicle Locations ({movingShuttles.length})
+                    </h2>
+                  </div>
+                  <span className="text-xs text-slate-500">
+                    Real-time GPS &amp; driver status
+                  </span>
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {boardingShuttles.map((sh) => {
-                    const stopLabel =
-                      stopNameMap[sh.currentStopId || ""] || "Campus Stop";
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {movingShuttles.map((sh) => {
+                    const route = snapshot.routes.find(
+                      (r) => r.routeId === sh.routeId
+                    );
                     return (
                       <div
                         key={sh.shuttleId}
-                        onClick={() => {
-                          if (sh.currentStopId)
-                            setSelectedStopId(sh.currentStopId);
-                          setSelectedShuttleId(sh.shuttleId);
-                        }}
-                        className="cursor-pointer rounded-xl border border-teal-200 bg-white p-4 shadow-2xs transition hover:border-teal-400"
+                        onClick={() => setSelectedShuttleId(sh.shuttleId)}
+                        className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-blue-300 hover:bg-white"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="rounded-lg bg-teal-700 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                            <span
+                              className="rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold text-white"
+                              style={{
+                                backgroundColor: route?.colorHex || "#1d4ed8",
+                              }}
+                            >
                               {sh.shortCode}
                             </span>
-                            <span className="font-bold text-slate-900">
+                            <span className="text-sm font-bold text-slate-900">
                               {sh.label}
                             </span>
-                            <VehicleTypeBadge vehicleType={sh.vehicleType} />
                           </div>
                           <OccupancyBadge occupancy={sh.occupancy} />
                         </div>
-                        <div className="mt-2.5 flex items-center justify-between text-xs">
-                          <span className="font-semibold text-teal-800">
-                            ● Waiting at {stopLabel}
+
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <VehicleTypeBadge vehicleType={sh.vehicleType} />
+                          <ShuttleStateBadge
+                            status={sh.status}
+                            stopName={stopNameMap[sh.nextStopId || ""]}
+                          />
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
+                          <span>
+                            {sh.driverName}
+                            {sh.driverId ? ` (#${sh.driverId})` : ""}
                           </span>
-                          <span className="font-mono text-slate-500">
-                            Next → {stopNameMap[sh.nextStopId || ""] || "Loop"}
+                          <span className="font-semibold text-teal-700">
+                            {sh.inBatteryBay
+                              ? "Battery Bay"
+                              : `Seeking ${sh.seekingPassengers ?? 4}`}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between border-t border-slate-200/70 pt-2 text-[11px] text-slate-600">
+                          <span className="font-mono">
+                            {sh.fromStopId && sh.toStopId
+                              ? `${stopNameMap[sh.fromStopId] || sh.fromStopId} → ${stopNameMap[sh.toStopId] || sh.toStopId}`
+                              : `${sh.lat.toFixed(4)}, ${sh.lng.toFixed(4)}`}
+                          </span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {sh.speedKmph} km/h
                           </span>
                         </div>
                       </div>
                     );
                   })}
                 </div>
-              )}
-            </div>
-
-            {/* Other Shuttles Live Locations */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
-              <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <Navigation className="h-4 w-4 text-blue-700" />
-                  <h2 className="text-base font-bold text-slate-900">
-                    Live Moving Vehicle Locations ({movingShuttles.length})
-                  </h2>
-                </div>
-                <span className="text-xs text-slate-500">
-                  Real-time GPS &amp; next stop
-                </span>
               </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                {movingShuttles.map((sh) => {
-                  const route = snapshot.routes.find(
-                    (r) => r.routeId === sh.routeId
-                  );
-                  return (
-                    <div
-                      key={sh.shuttleId}
-                      onClick={() => setSelectedShuttleId(sh.shuttleId)}
-                      className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-blue-300 hover:bg-white"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold text-white"
-                            style={{
-                              backgroundColor: route?.colorHex || "#1d4ed8",
-                            }}
-                          >
-                            {sh.shortCode}
-                          </span>
-                          <span className="text-sm font-bold text-slate-900">
-                            {sh.label}
-                          </span>
-                        </div>
-                        <OccupancyBadge occupancy={sh.occupancy} />
-                      </div>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <VehicleTypeBadge vehicleType={sh.vehicleType} />
-                        <ShuttleStateBadge
-                          status={sh.status}
-                          stopName={stopNameMap[sh.nextStopId || ""]}
-                        />
-                      </div>
-
-                      <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/70 pt-2 text-[11px] text-slate-600">
-                        <span className="font-mono">
-                          {sh.lat.toFixed(4)}, {sh.lng.toFixed(4)}
-                        </span>
-                        <span className="font-mono font-semibold text-slate-800">
-                          {sh.speedKmph} km/h
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
+            </section>
+          </div>
         )}
       </main>
 

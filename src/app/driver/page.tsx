@@ -1,18 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BatteryCharging,
   Bus,
+  CheckCircle2,
   ClipboardList,
   Gauge,
   KeyRound,
   Lock,
+  MapPin,
+  Navigation,
   PauseCircle,
   PlayCircle,
+  Radio,
   Send,
   ShieldAlert,
+  Users,
 } from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
 import { Navbar, SafetyFooterNote } from "@/components/Navbar";
@@ -27,6 +32,7 @@ import type {
   DriverIssueType,
   OccupancyLevel,
   ShuttleStatus,
+  VehicleType,
 } from "@/types/transit";
 
 export default function DriverPage() {
@@ -40,18 +46,102 @@ export default function DriverPage() {
     submitDriverLog,
   } = useTransitStream();
 
+  // Broadcast form states
+  const [vehicleType, setVehicleType] = useState<VehicleType>("golf_cart");
   const [selectedShuttleId, setSelectedShuttleId] = useState("sh-102");
+  const [driverName, setDriverName] = useState("");
+  const [driverId, setDriverId] = useState("");
+  const [seekingPassengers, setSeekingPassengers] = useState<number>(6);
+  const [fromStopId, setFromStopId] = useState("main-gate");
+  const [toStopId, setToStopId] = useState("block-34");
+  const [waitingStopId, setWaitingStopId] = useState("main-gate");
+  const [inBatteryBay, setInBatteryBay] = useState(false);
+  const [broadcastSavedMsg, setBroadcastSavedMsg] = useState<string | null>(
+    null
+  );
+  const [broadcastErr, setBroadcastErr] = useState<string | null>(null);
+  const [broadcasting, setBroadcasting] = useState(false);
+
+  // Constraint log states
   const [issueType, setIssueType] = useState<DriverIssueType>("gate_traffic");
   const [severity, setSeverity] = useState<"low" | "medium" | "high">("medium");
   const [locationStopId, setLocationStopId] = useState("main-gate");
   const [notes, setNotes] = useState("");
   const [logSavedMsg, setLogSavedMsg] = useState<string | null>(null);
 
+  // Pre-fill authenticated driver's name & 4-digit Driver ID
+  useEffect(() => {
+    if (user?.role === "driver") {
+      setDriverName((prev) => prev || user.name);
+      setDriverId((prev) => prev || user.driverId || "");
+    }
+  }, [user]);
+
+  const vehiclesByType = useMemo(() => {
+    if (!snapshot) return [];
+    return snapshot.shuttles.filter((s) => s.vehicleType === vehicleType);
+  }, [snapshot, vehicleType]);
+
+  // Keep selectedShuttleId synced when vehicleType dropdown changes
+  useEffect(() => {
+    if (
+      vehiclesByType.length > 0 &&
+      !vehiclesByType.some((v) => v.shuttleId === selectedShuttleId)
+    ) {
+      setSelectedShuttleId(vehiclesByType[0].shuttleId);
+    }
+  }, [vehiclesByType, selectedShuttleId]);
+
   const shuttle =
     snapshot?.shuttles.find((s) => s.shuttleId === selectedShuttleId) ||
     snapshot?.shuttles[0];
 
   const route = snapshot?.routes.find((r) => r.routeId === shuttle?.routeId);
+
+  async function handleBroadcastSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shuttle) return;
+    setBroadcastErr(null);
+
+    if (!driverName.trim()) {
+      setBroadcastErr("Please enter your driver name.");
+      return;
+    }
+    if (!/^\d{4}$/.test(driverId.trim())) {
+      setBroadcastErr("Please enter your 4-digit Driver ID.");
+      return;
+    }
+
+    setBroadcasting(true);
+    const targetStatus: ShuttleStatus = inBatteryBay
+      ? "charging"
+      : waitingStopId === "moving"
+      ? "active"
+      : "boarding";
+
+    const ok = await updateShuttle(shuttle.shuttleId, {
+      driverName: driverName.trim(),
+      driverId: driverId.trim(),
+      seekingPassengers: inBatteryBay ? 0 : seekingPassengers,
+      fromStopId,
+      toStopId,
+      inBatteryBay,
+      waitingStopId:
+        waitingStopId === "moving" ? undefined : waitingStopId,
+      status: targetStatus,
+      isBroadcast: true,
+    });
+    setBroadcasting(false);
+
+    if (ok) {
+      setBroadcastSavedMsg(
+        `Broadcast sent! ${shuttle.label} is now live on Campus Hub & all Stop Boards.`
+      );
+      setTimeout(() => setBroadcastSavedMsg(null), 5000);
+    } else {
+      setBroadcastErr("Failed to broadcast update. Check your Driver ID.");
+    }
+  }
 
   async function handleOccupancy(occupancy: OccupancyLevel) {
     if (!shuttle) return;
@@ -60,7 +150,10 @@ export default function DriverPage() {
 
   async function handleStatus(status: ShuttleStatus) {
     if (!shuttle) return;
-    await updateShuttle(shuttle.shuttleId, { status });
+    await updateShuttle(shuttle.shuttleId, {
+      status,
+      inBatteryBay: status === "charging",
+    });
   }
 
   async function handleLogSubmit(e: React.FormEvent) {
@@ -91,35 +184,31 @@ export default function DriverPage() {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
         <section className="mb-6 flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end">
           <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-              <Bus className="h-3.5 w-3.5" />
-              <span>Zero-Distraction Driver Companion</span>
+            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+              <Radio className="h-3.5 w-3.5" />
+              <span>Driver Live Broadcast &amp; Telemetry</span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Driver Telemetry &amp; Constraint Log
+              Driver Portal — Live Route, Seats &amp; Waiting Status
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Oversized tap controls for drivers — broadcast occupancy,
-              boarding state, and surface route pressures.
+              Select your Golf Cart, Golf Bus, or Toy Train, enter your Driver
+              ID &amp; trip details, and publish simultaneously to the Live
+              Campus &amp; Stop Kiosk Boards.
             </p>
           </div>
 
-          {snapshot && (
-            <div className="w-full sm:w-64">
-              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Active Vehicle
-              </label>
-              <select
-                value={shuttle?.shuttleId || ""}
-                onChange={(e) => setSelectedShuttleId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900 shadow-2xs focus:border-blue-600 focus:outline-none"
-              >
-                {snapshot.shuttles.map((s) => (
-                  <option key={s.shuttleId} value={s.shuttleId}>
-                    {s.label} · {s.driverName}
-                  </option>
-                ))}
-              </select>
+          {user?.role === "driver" && (
+            <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-right">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                Authenticated Driver
+              </p>
+              <p className="text-sm font-bold text-slate-900">
+                {user.name}{" "}
+                <span className="font-mono text-teal-800">
+                  #{user.driverId}
+                </span>
+              </p>
             </div>
           )}
         </section>
@@ -145,7 +234,7 @@ export default function DriverPage() {
             <p className="mt-2 text-sm text-slate-600">
               {user?.role === "passenger"
                 ? `You are signed in as a Passenger (${user.email}). Passengers cannot access Driver Mode — only verified campus drivers with a 4-digit Driver ID can open driver controls.`
-                : "Sign in or sign up as a Driver with your 4-digit Driver ID to access cabin occupancy, boarding toggles, and constraint logging."}
+                : "Sign in or sign up as a Driver with your 4-digit Driver ID to broadcast your vehicle, route, passenger capacity, and waiting location."}
             </p>
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -185,9 +274,259 @@ export default function DriverPage() {
           <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-white" />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left 7 Cols: Large Tap Controls */}
+            {/* Left 7 Cols: Driver Live Broadcast Form + Quick Toggles */}
             <div className="space-y-6 lg:col-span-7">
-              {/* Vehicle Status Summary */}
+              {/* Primary Live Broadcast Form */}
+              <form
+                onSubmit={handleBroadcastSubmit}
+                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                  <div className="flex items-center gap-2">
+                    <Radio className="h-5 w-5 text-teal-700" />
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Broadcast Trip &amp; Waiting Status
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800">
+                    Syncs Live to Stop Boards
+                  </span>
+                </div>
+
+                {/* Step 1: Vehicle Type Dropdown & Vehicle Unit */}
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Vehicle Type
+                    </label>
+                    <select
+                      value={vehicleType}
+                      onChange={(e) =>
+                        setVehicleType(e.target.value as VehicleType)
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+                    >
+                      <option value="golf_cart">Golf Cart (7 Units)</option>
+                      <option value="golf_bus">Golf Bus (4 Units)</option>
+                      <option value="toy_train">Toy Train (1 Unit)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Select Vehicle Unit
+                    </label>
+                    <select
+                      value={shuttle.shuttleId}
+                      onChange={(e) => setSelectedShuttleId(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+                    >
+                      {vehiclesByType.map((v) => (
+                        <option key={v.shuttleId} value={v.shuttleId}>
+                          {v.shortCode} · {v.label} ({v.plateNumber})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Step 2: Driver Name & 4-Digit Driver ID */}
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Driver Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={driverName}
+                      onChange={(e) => setDriverName(e.target.value)}
+                      placeholder="e.g. Rajesh Sharma"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                      4-Digit Driver ID
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      required
+                      value={driverId}
+                      onChange={(e) =>
+                        setDriverId(
+                          e.target.value.replace(/\D/g, "").slice(0, 4)
+                        )
+                      }
+                      placeholder="e.g. 1001"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-sm font-bold tracking-widest text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Step 3: Seeking How Many Passengers + Battery Bay Toggle */}
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <Users className="h-3.5 w-3.5 text-teal-700" />
+                      Seeking Passengers (Seats Open)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={shuttle.capacity}
+                        disabled={inBatteryBay}
+                        value={inBatteryBay ? 0 : seekingPassengers}
+                        onChange={(e) =>
+                          setSeekingPassengers(
+                            Math.max(0, Number(e.target.value) || 0)
+                          )
+                        }
+                        className="w-24 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-base font-bold text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none disabled:opacity-50"
+                      />
+                      <div className="flex flex-wrap gap-1">
+                        {[0, 2, 4, 6, 8].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            disabled={inBatteryBay}
+                            onClick={() => setSeekingPassengers(n)}
+                            className={`rounded-lg px-2.5 py-1.5 font-mono text-xs font-bold transition disabled:opacity-40 ${
+                              !inBatteryBay && seekingPassengers === n
+                                ? "bg-teal-700 text-white"
+                                : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            {n === 0 ? "Full" : `+${n}`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <BatteryCharging className="h-3.5 w-3.5 text-amber-600" />
+                      Battery Bay Status
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setInBatteryBay((v) => !v)}
+                      className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                        inBatteryBay
+                          ? "border-amber-400 bg-amber-50 text-amber-900"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span>
+                        {inBatteryBay
+                          ? "Yes — Parked in Battery Bay"
+                          : "No — Active on Campus"}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          inBatteryBay
+                            ? "bg-amber-600 text-white"
+                            : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        {inBatteryBay ? "Charging" : "Ready"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Step 4: Moving From -> To & Current Waiting Location */}
+                <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <Navigation className="h-3.5 w-3.5 text-blue-700" />
+                      Moving From
+                    </label>
+                    <select
+                      value={fromStopId}
+                      onChange={(e) => setFromStopId(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+                    >
+                      {snapshot.stops.map((s) => (
+                        <option key={s.stopId} value={s.stopId}>
+                          {s.code} · {s.name.split(" (")[0]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <Navigation className="h-3.5 w-3.5 text-teal-700" />
+                      Moving To
+                    </label>
+                    <select
+                      value={toStopId}
+                      onChange={(e) => setToStopId(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+                    >
+                      {snapshot.stops.map((s) => (
+                        <option key={s.stopId} value={s.stopId}>
+                          {s.code} · {s.name.split(" (")[0]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <MapPin className="h-3.5 w-3.5 text-rose-600" />
+                      Waiting Location
+                    </label>
+                    <select
+                      value={waitingStopId}
+                      onChange={(e) => setWaitingStopId(e.target.value)}
+                      disabled={inBatteryBay}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none disabled:opacity-50"
+                    >
+                      {snapshot.stops.map((s) => (
+                        <option key={s.stopId} value={s.stopId}>
+                          Waiting at {s.code} ({s.name.split(" (")[0]})
+                        </option>
+                      ))}
+                      <option value="moving">
+                        Already Moving (In Transit)
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                {broadcastErr && (
+                  <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                    {broadcastErr}
+                  </p>
+                )}
+
+                {broadcastSavedMsg && (
+                  <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span>{broadcastSavedMsg}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={broadcasting}
+                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-3.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800 disabled:opacity-60"
+                >
+                  <Radio className="h-4 w-4" />
+                  {broadcasting
+                    ? "Broadcasting Live..."
+                    : "Submit & Broadcast to Live Campus + Stop Boards"}
+                </button>
+              </form>
+
+              {/* Vehicle Quick Status & Cabin Controls */}
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div>
@@ -237,26 +576,26 @@ export default function DriverPage() {
                   </div>
                   <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                     <p className="text-xs font-semibold text-slate-500">
-                      Loop Progress
+                      Seeking Seats
                     </p>
-                    <p className="mt-1 font-mono text-xl font-bold text-slate-900">
-                      {Math.round(shuttle.progress * 100)}%
+                    <p className="mt-1 font-mono text-xl font-bold text-teal-700">
+                      {shuttle.seekingPassengers ?? 0}
                     </p>
                   </div>
                 </div>
 
                 {/* Big 1-Tap Occupancy Toggles */}
-                <div className="mt-6">
-                  <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-                    1-Tap Cabin Occupancy Broadcast
+                <div className="mt-5">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Quick Occupancy Override
                   </p>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {(
                       [
-                        ["seats", "Seats Available", "border-emerald-300 bg-emerald-50 text-emerald-900"],
-                        ["standing", "Standing Room", "border-amber-300 bg-amber-50 text-amber-900"],
-                        ["full", "Full · Skip Stop", "border-rose-300 bg-rose-50 text-rose-900"],
-                        ["out_of_service", "Break / Charging", "border-slate-300 bg-slate-100 text-slate-800"],
+                        ["seats", "Seats Open", "border-emerald-300 bg-emerald-50 text-emerald-900"],
+                        ["standing", "Standing", "border-amber-300 bg-amber-50 text-amber-900"],
+                        ["full", "Full", "border-rose-300 bg-rose-50 text-rose-900"],
+                        ["out_of_service", "Battery Bay", "border-slate-300 bg-slate-100 text-slate-800"],
                       ] as [OccupancyLevel, string, string][]
                     ).map(([occ, label, activeCls]) => {
                       const active = shuttle.occupancy === occ;
@@ -265,7 +604,7 @@ export default function DriverPage() {
                           key={occ}
                           type="button"
                           onClick={() => handleOccupancy(occ)}
-                          className={`rounded-2xl border-2 px-4 py-4 text-left text-sm font-bold transition-all ${
+                          className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition-all ${
                             active
                               ? `${activeCls} ring-2 ring-slate-900/10`
                               : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -279,61 +618,61 @@ export default function DriverPage() {
                 </div>
 
                 {/* Vehicle Operational State */}
-                <div className="mt-6 flex flex-wrap gap-2.5 border-t border-slate-100 pt-4">
+                <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
                   <button
                     type="button"
                     onClick={() => handleStatus("boarding")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                       shuttle.status === "boarding"
                         ? "bg-teal-700 text-white"
                         : "border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
                     }`}
                   >
-                    <Bus className="h-4 w-4" />
+                    <Bus className="h-3.5 w-3.5" />
                     Waiting for Passengers
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStatus("active")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                       shuttle.status === "active"
                         ? "bg-blue-700 text-white"
                         : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    <PlayCircle className="h-4 w-4" />
+                    <PlayCircle className="h-3.5 w-3.5" />
                     Depart / Moving
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStatus("holding")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                       shuttle.status === "holding"
                         ? "bg-amber-600 text-white"
                         : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    <PauseCircle className="h-4 w-4" />
-                    Hold for Headway
+                    <PauseCircle className="h-3.5 w-3.5" />
+                    Hold
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStatus("charging")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                       shuttle.status === "charging"
                         ? "bg-slate-900 text-white"
                         : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    <BatteryCharging className="h-4 w-4" />
-                    Charging Bay
+                    <BatteryCharging className="h-3.5 w-3.5" />
+                    Battery Bay
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Right 5 Cols: Driver Constraint & Empathy Log */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5">
+            {/* Right 5 Cols: Driver Constraint Log */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5 h-fit">
               <div className="flex items-center gap-2">
                 <ClipboardList className="h-5 w-5 text-blue-700" />
                 <h3 className="text-lg font-bold text-slate-900">

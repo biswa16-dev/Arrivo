@@ -53,10 +53,15 @@ export interface ShuttleDTO {
   farePerLuggageInr: number;
   routeId: string;
   driverName: string;
+  driverId?: string;
   capacity: number;
   wheelchairAccessible: boolean;
   occupancy: OccupancyLevel;
   status: ShuttleStatus;
+  seekingPassengers?: number;
+  fromStopId?: string;
+  toStopId?: string;
+  inBatteryBay?: boolean;
   progress: number;
   speedKmph: number;
   batteryPct: number;
@@ -67,6 +72,7 @@ export interface ShuttleDTO {
   headingDeg: number;
   currentStopId?: string;
   nextStopId?: string;
+  lastBroadcastAt?: string;
   lastPingAt: string;
 }
 
@@ -85,6 +91,14 @@ export interface StopArrivalETA {
   etaSeconds: number;
   occupancy: OccupancyLevel;
   status: ShuttleStatus;
+  driverName?: string;
+  driverId?: string;
+  seekingPassengers?: number;
+  fromStopId?: string;
+  toStopId?: string;
+  inBatteryBay?: boolean;
+  currentStopId?: string;
+  lastBroadcastAt?: string;
   wheelchairAccessible: boolean;
   confidence: "live" | "scheduled";
   isBunchingLead?: boolean;

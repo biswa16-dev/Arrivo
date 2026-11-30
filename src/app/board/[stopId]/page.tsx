@@ -151,6 +151,83 @@ export default function StopBoardPage({
                 </div>
               )}
 
+              {/* Latest Live Driver Broadcasts (Simultaneous Sync from Driver Mode) */}
+              {(() => {
+                const stopMap: Record<string, string> = {};
+                for (const st of snapshot.stops) {
+                  stopMap[st.stopId] = st.name.split(" (")[0];
+                }
+                const broadcasts = [...snapshot.shuttles]
+                  .filter((s) => Boolean(s.lastBroadcastAt))
+                  .sort(
+                    (a, b) =>
+                      new Date(b.lastBroadcastAt || 0).getTime() -
+                      new Date(a.lastBroadcastAt || 0).getTime()
+                  )
+                  .slice(0, 3);
+
+                if (broadcasts.length === 0) return null;
+
+                return (
+                  <div className="mb-5 rounded-2xl border border-blue-200 bg-blue-50/40 p-4">
+                    <div className="mb-2.5 flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-blue-800">
+                        ● Latest Driver Live Broadcasts
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Live from Driver Mode
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {broadcasts.map((b, bIdx) => (
+                        <div
+                          key={b.shuttleId}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-white px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            {bIdx === 0 && (
+                              <span className="rounded-full bg-blue-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                                LATEST
+                              </span>
+                            )}
+                            <span className="font-bold text-slate-900">
+                              {b.label} ({b.shortCode})
+                            </span>
+                            <VehicleTypeBadge vehicleType={b.vehicleType} />
+                            <span className="text-slate-600">
+                              {b.driverName}
+                              {b.driverId ? ` (#${b.driverId})` : ""}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {b.inBatteryBay ? (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-900">
+                                ⚡ Battery Bay
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-teal-50 px-2 py-0.5 font-bold text-teal-800">
+                                Seeking {b.seekingPassengers ?? 0} passengers
+                              </span>
+                            )}
+                            {b.fromStopId && b.toStopId && (
+                              <span className="font-mono text-slate-700">
+                                {stopMap[b.fromStopId] || b.fromStopId} →{" "}
+                                {stopMap[b.toStopId] || b.toStopId}
+                              </span>
+                            )}
+                            {b.currentStopId && !b.inBatteryBay && (
+                              <span className="font-semibold text-emerald-700">
+                                Waiting: {stopMap[b.currentStopId] || b.currentStopId}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="space-y-3">
                 {arrivals.map((arr, idx) => (
                   <div
@@ -191,6 +268,21 @@ export default function StopBoardPage({
                             {arr.farePerLuggageInr}/luggage
                           </span>
                           <OccupancyBadge occupancy={arr.occupancy} />
+                          {arr.inBatteryBay ? (
+                            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+                              ⚡ Battery Bay
+                            </span>
+                          ) : typeof arr.seekingPassengers === "number" ? (
+                            <span className="rounded-md bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-800">
+                              Seeking {arr.seekingPassengers} seats
+                            </span>
+                          ) : null}
+                          {arr.driverName && (
+                            <span className="text-xs text-slate-500">
+                              Driver: {arr.driverName}
+                              {arr.driverId ? ` (#${arr.driverId})` : ""}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>

@@ -81,6 +81,14 @@ export function useTransitStream() {
         status?: ShuttleStatus;
         speedKmph?: number;
         advanceTick?: boolean;
+        driverName?: string;
+        driverId?: string;
+        seekingPassengers?: number;
+        fromStopId?: string;
+        toStopId?: string;
+        inBatteryBay?: boolean;
+        waitingStopId?: string;
+        isBroadcast?: boolean;
       }
     ) => {
       const res = await fetch(`/api/shuttles/${shuttleId}`, {
@@ -91,7 +99,9 @@ export function useTransitStream() {
       if (res.ok) {
         const data = (await res.json()) as TransitSnapshot;
         setSnapshot(data);
+        return true;
       }
+      return false;
     },
     []
   );
