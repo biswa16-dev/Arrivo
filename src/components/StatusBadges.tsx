@@ -1,3 +1,5 @@
+import { Bus, TrainFront } from "lucide-react";
+import { GolfCartIcon } from "@/components/GolfCartIcon";
 import type {
   CrowdLevel,
   OccupancyLevel,
@@ -69,9 +71,16 @@ export function VehicleTypeBadge({
   const cfg = map[vehicleType] || map.golf_cart;
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${cfg.cls}`}
+      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${cfg.cls}`}
     >
-      {cfg.label}
+      {vehicleType === "golf_cart" ? (
+        <GolfCartIcon className="h-3.5 w-3.5" />
+      ) : vehicleType === "toy_train" ? (
+        <TrainFront className="h-3.5 w-3.5" />
+      ) : (
+        <Bus className="h-3.5 w-3.5" />
+      )}
+      <span>{cfg.label}</span>
     </span>
   );
 }

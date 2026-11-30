@@ -1,6 +1,7 @@
 "use client";
 
-import { Accessibility, Users } from "lucide-react";
+import { Users } from "lucide-react";
+import { GolfCartIcon } from "@/components/GolfCartIcon";
 import type {
   RouteDTO,
   ShuttleDTO,
@@ -88,8 +89,8 @@ export function CampusMap({
           </span>
           {accessibleOnly && (
             <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">
-              <Accessibility className="h-3.5 w-3.5" />
-              Step-Free Filter
+              <GolfCartIcon className="h-3.5 w-3.5" />
+              Easy-Ride Filter
             </span>
           )}
         </div>
@@ -642,7 +643,7 @@ export function CampusMap({
               >
                 {isBoarding && (
                   <circle
-                    r="24"
+                    r="23"
                     fill="none"
                     stroke="#0d9488"
                     strokeWidth="2.5"
@@ -650,30 +651,90 @@ export function CampusMap({
                   />
                 )}
                 <g filter="url(#soft-shadow)">
-                  <rect
-                    x="-22"
-                    y="-14"
-                    width="44"
-                    height="28"
-                    rx="8"
+                  {/* Compact Circular Transport Badge */}
+                  <circle
+                    r="15"
                     fill={isBoarding ? "#0f766e" : "#0f172a"}
+                    stroke={route?.colorHex || "#ffffff"}
+                    strokeWidth="2.5"
+                  />
+                  <circle
+                    r="13.5"
+                    fill="none"
                     stroke="#ffffff"
-                    strokeWidth="2"
+                    strokeOpacity="0.85"
+                    strokeWidth="1.2"
                   />
+
+                  {/* Small Respective Transport Silhouette Icon */}
+                  <g
+                    transform="translate(-8.5, -8.5) scale(0.71)"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    {shuttle.vehicleType === "golf_cart" && (
+                      <>
+                        <path d="M5 6h11l2 2" />
+                        <path d="M7 6v6" />
+                        <path d="M15 6l1.5 6" />
+                        <path d="M4 12h14l2 2.5V17H4v-5z" />
+                        <circle cx="7.5" cy="18" r="1.8" fill="#ffffff" />
+                        <circle cx="16.5" cy="18" r="1.8" fill="#ffffff" />
+                      </>
+                    )}
+                    {shuttle.vehicleType === "golf_bus" && (
+                      <>
+                        <rect x="3" y="5" width="18" height="12" rx="2.5" />
+                        <path d="M3 11h18" />
+                        <path d="M9 5v6" />
+                        <path d="M15 5v6" />
+                        <circle cx="7.5" cy="17.5" r="1.8" fill="#ffffff" />
+                        <circle cx="16.5" cy="17.5" r="1.8" fill="#ffffff" />
+                      </>
+                    )}
+                    {shuttle.vehicleType === "toy_train" && (
+                      <>
+                        <path d="M4 15V9h6V6h6v9H4z" />
+                        <path d="M6 6v3" />
+                        <path d="M18 15l2.5 2H4" />
+                        <circle cx="7" cy="18" r="1.7" fill="#ffffff" />
+                        <circle cx="12" cy="18" r="1.7" fill="#ffffff" />
+                        <circle cx="17" cy="18" r="1.7" fill="#ffffff" />
+                      </>
+                    )}
+                  </g>
+
+                  {/* Occupancy Indicator Dot */}
+                  <circle
+                    cx="11"
+                    cy="-11"
+                    r="4"
+                    fill={occColor}
+                    stroke="#ffffff"
+                    strokeWidth="1.2"
+                  />
+
+                  {/* Tiny Unit Code Tag */}
                   <rect
-                    x="-18"
-                    y="-10"
-                    width="4"
-                    height="20"
-                    rx="2"
-                    fill={route?.colorHex || "#3b82f6"}
+                    x="-13"
+                    y="12"
+                    width="26"
+                    height="11"
+                    rx="3.5"
+                    fill={isBoarding ? "#0f766e" : "#ffffff"}
+                    stroke={isBoarding ? "#0f766e" : "#cbd5e1"}
+                    strokeWidth="0.9"
                   />
-                  <circle cx="14" cy="-6" r="3.5" fill={occColor} />
                   <text
-                    x="-2"
-                    y="4"
+                    x="0"
+                    y="20"
                     textAnchor="middle"
-                    className="fill-white text-[10px] font-bold font-mono"
+                    className={`text-[7.5px] font-bold font-mono ${
+                      isBoarding ? "fill-white" : "fill-slate-800"
+                    }`}
                   >
                     {shuttle.shortCode}
                   </text>
@@ -688,28 +749,28 @@ export function CampusMap({
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-white px-4 py-2.5 text-xs text-slate-600">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5 font-semibold text-teal-700">
-            <span className="h-3 w-3 rounded bg-teal-700" />
+            <span className="h-3 w-3 rounded-full bg-teal-700" />
             Waiting for Passengers
           </span>
           <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-            <span className="h-3 w-3 rounded bg-slate-900" />
+            <span className="h-3 w-3 rounded-full bg-slate-900" />
             Moving Live
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
-            Seats Available
+            Seats
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-            Standing Room
+            Standing
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-rose-600" />
-            Full · Skip Stop
+            Full
           </span>
         </div>
         <span className="font-semibold text-slate-700">
-          Flat Campus Fare: ₹15/person · ₹10/luggage (GC = Golf Cart · GB = Golf Bus · TT = Toy Train)
+          7 Golf Carts (GC) · 4 Golf Buses (GB) · 1 Toy Train (TT) · ₹15/person
         </span>
       </div>
     </div>

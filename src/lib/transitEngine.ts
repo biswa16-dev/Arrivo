@@ -177,12 +177,15 @@ function getStopProgressOnRoute(stop: StopDTO, route: RouteDTO): number {
 }
 
 export async function ensureInitialized(): Promise<void> {
-  if (state.initialized) return;
+  if (state.initialized && state.shuttles.length >= SEED_SHUTTLES.length) return;
 
   const connected = await connectDB();
   if (connected) {
     state.dbMode = "mongodb";
-    const stopCount = await StopModel.countDocuments();
+    const [stopCount, shuttleCount] = await Promise.all([
+      StopModel.countDocuments(),
+      ShuttleModel.countDocuments(),
+    ]);
     if (stopCount === 0) {
       await StopModel.insertMany(SEED_STOPS);
       await RouteModel.insertMany(SEED_ROUTES);
@@ -212,7 +215,10 @@ export async function ensureInitialized(): Promise<void> {
       const existingMainGate: any = await StopModel.findOne({
         stopId: "main-gate",
       }).lean();
-      if (existingMainGate && existingMainGate.x !== 340) {
+      if (
+        (existingMainGate && existingMainGate.x !== 340) ||
+        shuttleCount < SEED_SHUTTLES.length
+      ) {
         await Promise.all([
           ...SEED_STOPS.map((st) =>
             StopModel.updateOne({ stopId: st.stopId }, { $set: st }, { upsert: true })

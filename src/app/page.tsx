@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Accessibility,
   AlertTriangle,
   ArrowRight,
   Bus,
@@ -18,6 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { CampusMap } from "@/components/CampusMap";
+import { GolfCartIcon } from "@/components/GolfCartIcon";
 import { Navbar, SafetyFooterNote } from "@/components/Navbar";
 import {
   CrowdBadge,
@@ -179,8 +179,8 @@ export default function HomePage() {
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
-              <Accessibility className="h-4 w-4" />
-              <span>Accessible / Low-Effort Mode</span>
+              <GolfCartIcon className="h-4 w-4" />
+              <span>Easy-Ride / Low-Effort Mode</span>
             </button>
 
             <Link
@@ -310,10 +310,31 @@ export default function HomePage() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
-                      ["all", "All Services"],
-                      ["golf_cart", "Golf Carts"],
-                      ["golf_bus", "Golf Buses"],
-                      ["toy_train", "1 Toy Train"],
+                      ["all", `All Services (${snapshot.shuttles.length})`],
+                      [
+                        "golf_cart",
+                        `Golf Carts (${
+                          snapshot.shuttles.filter(
+                            (s) => s.vehicleType === "golf_cart"
+                          ).length
+                        })`,
+                      ],
+                      [
+                        "golf_bus",
+                        `Golf Buses (${
+                          snapshot.shuttles.filter(
+                            (s) => s.vehicleType === "golf_bus"
+                          ).length
+                        })`,
+                      ],
+                      [
+                        "toy_train",
+                        `Toy Train (${
+                          snapshot.shuttles.filter(
+                            (s) => s.vehicleType === "toy_train"
+                          ).length
+                        })`,
+                      ],
                     ] as const
                   ).map(([val, lbl]) => (
                     <button
@@ -359,7 +380,11 @@ export default function HomePage() {
                           : "bg-slate-900"
                       }`}
                     >
-                      <Bus className="h-5 w-5" />
+                      {selectedShuttle.vehicleType === "golf_cart" ? (
+                        <GolfCartIcon className="h-5 w-5" />
+                      ) : (
+                        <Bus className="h-5 w-5" />
+                      )}
                     </div>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -453,9 +478,9 @@ export default function HomePage() {
                           />
                         )}
                         {selectedStop.isAccessible && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                            <Accessibility className="h-3 w-3" />
-                            Step-Free
+                          <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                            <GolfCartIcon className="h-3.5 w-3.5" />
+                            Golf Cart Bay
                           </span>
                         )}
                       </div>
@@ -512,12 +537,6 @@ export default function HomePage() {
                               <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
                                 ₹{arr.farePerPersonInr}
                               </span>
-                              {arr.wheelchairAccessible && (
-                                <Accessibility
-                                  className="h-3.5 w-3.5 text-blue-600"
-                                  aria-label="Wheelchair accessible"
-                                />
-                              )}
                             </div>
                             <div className="mt-1.5 flex flex-wrap items-center gap-2">
                               <OccupancyBadge occupancy={arr.occupancy} />

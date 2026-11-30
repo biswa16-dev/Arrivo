@@ -3,7 +3,6 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Accessibility,
   AlertTriangle,
   ArrowLeft,
   Bus,
@@ -12,6 +11,7 @@ import {
   Monitor,
   Users,
 } from "lucide-react";
+import { GolfCartIcon } from "@/components/GolfCartIcon";
 import { Navbar } from "@/components/Navbar";
 import {
   CrowdBadge,
@@ -173,10 +173,10 @@ export default function StopBoardPage({
                           <span className="text-lg font-bold text-slate-900">
                             {arr.routeName}
                           </span>
-                          {arr.wheelchairAccessible && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
-                              <Accessibility className="h-3 w-3" />
-                              Accessible
+                          {arr.vehicleType === "golf_cart" && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                              <GolfCartIcon className="h-3.5 w-3.5" />
+                              Golf Cart
                             </span>
                           )}
                         </div>
