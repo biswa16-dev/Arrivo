@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Bus, KeyRound, Lock, Mail, User, Users, X } from "lucide-react";
 import { ArrivoLogo } from "@/components/ArrivoLogo";
 import { notifyAuthChanged } from "@/hooks/useAuth";
+import { apiFetch } from "@/lib/apiClient";
 import type { UserRole } from "@/types/auth";
 
 interface AuthModalProps {
@@ -53,7 +54,7 @@ export function AuthModal({
     try {
       const endpoint =
         mode === "signup" ? "/api/auth/signup" : "/api/auth/login";
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

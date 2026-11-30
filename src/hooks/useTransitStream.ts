@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { apiFetch, apiUrl } from "@/lib/apiClient";
 import type {
   CrowdLevel,
   DriverIssueType,
@@ -17,7 +18,7 @@ export function useTransitStream() {
 
   const fetchSnapshot = useCallback(async () => {
     try {
-      const res = await fetch("/api/snapshot", { cache: "no-store" });
+      const res = await apiFetch("/api/snapshot", { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load transit snapshot");
       const data = (await res.json()) as TransitSnapshot;
       setSnapshot(data);
@@ -30,7 +31,9 @@ export function useTransitStream() {
   useEffect(() => {
     fetchSnapshot();
 
-    const source = new EventSource("/api/stream");
+    const source = new EventSource(apiUrl("/api/stream"), {
+      withCredentials: true,
+    });
     source.onopen = () => {
       setIsConnected(true);
       setError(null);
@@ -63,7 +66,7 @@ export function useTransitStream() {
       reporterRole: "student" | "marshal" | "driver" = "student",
       note = ""
     ) => {
-      const res = await fetch(`/api/stops/${stopId}/crowd`, {
+      const res = await apiFetch(`/api/stops/${stopId}/crowd`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ level, reporterRole, note }),
@@ -94,7 +97,7 @@ export function useTransitStream() {
         isBroadcast?: boolean;
       }
     ) => {
-      const res = await fetch(`/api/shuttles/${shuttleId}`, {
+      const res = await apiFetch(`/api/shuttles/${shuttleId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -117,7 +120,7 @@ export function useTransitStream() {
       locationStopId?: string;
       notes: string;
     }) => {
-      const res = await fetch("/api/driver/logs", {
+      const res = await apiFetch("/api/driver/logs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -134,7 +137,7 @@ export function useTransitStream() {
 
   const resolveDriverLog = useCallback(
     async (logId: string, resolved: boolean) => {
-      const res = await fetch("/api/driver/logs", {
+      const res = await apiFetch("/api/driver/logs", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ logId, resolved }),
@@ -149,7 +152,7 @@ export function useTransitStream() {
 
   const updateGate = useCallback(
     async (gateId: string, rickshawAvailability: RickshawAvailability) => {
-      const res = await fetch(`/api/gates/${gateId}`, {
+      const res = await apiFetch(`/api/gates/${gateId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rickshawAvailability }),
@@ -163,7 +166,7 @@ export function useTransitStream() {
   );
 
   const toggleSimulation = useCallback(async (running: boolean) => {
-    const res = await fetch("/api/snapshot", {
+    const res = await apiFetch("/api/snapshot", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ simulationRunning: running }),
@@ -181,7 +184,7 @@ export function useTransitStream() {
       destinationStopId: string;
       seatsRequested: number;
     }) => {
-      const res = await fetch("/api/ride-requests", {
+      const res = await apiFetch("/api/ride-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -210,7 +213,7 @@ export function useTransitStream() {
         shuttleLabel?: string;
       }
     ) => {
-      const res = await fetch(`/api/ride-requests/${requestId}`, {
+      const res = await apiFetch(`/api/ride-requests/${requestId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

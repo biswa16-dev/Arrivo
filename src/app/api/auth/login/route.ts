@@ -19,11 +19,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: result.error }, { status: 401 });
   }
 
+  const isProd = process.env.NODE_ENV === "production";
   const token = createSessionToken(result.user);
   const res = NextResponse.json({ user: result.user });
   res.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: isProd ? "none" : "lax",
+    secure: isProd,
     path: "/",
     maxAge: 7 * 24 * 60 * 60,
   });

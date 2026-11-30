@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: arrivo-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start -- -H 0.0.0.0
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY
+        sync: false

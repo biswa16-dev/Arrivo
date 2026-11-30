@@ -19,6 +19,7 @@ import {
 import { CampusMap } from "@/components/CampusMap";
 import { GolfCartIcon } from "@/components/GolfCartIcon";
 import { Navbar, SafetyFooterNote } from "@/components/Navbar";
+import { apiFetch } from "@/lib/apiClient";
 import {
   CrowdBadge,
   OccupancyBadge,
@@ -99,7 +100,7 @@ export default function HomePage() {
     }
 
     const controller = new AbortController();
-    fetch(
+    apiFetch(
       `/api/trip-plan?from=${fromStopId}&to=${toStopId}&accessible=${accessibleOnly}`,
       { signal: controller.signal }
     )
