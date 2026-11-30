@@ -67,7 +67,9 @@ export default function DriverPage() {
   const [severity, setSeverity] = useState<"low" | "medium" | "high">("medium");
   const [locationStopId, setLocationStopId] = useState("main-gate");
   const [notes, setNotes] = useState("");
+  const [logSubmitting, setLogSubmitting] = useState(false);
   const [logSavedMsg, setLogSavedMsg] = useState<string | null>(null);
+  const [logErrMsg, setLogErrMsg] = useState<string | null>(null);
 
   // Pre-fill authenticated driver's name & 4-digit Driver ID
   useEffect(() => {
@@ -159,17 +161,72 @@ export default function DriverPage() {
   async function handleLogSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!shuttle || !notes.trim()) return;
-    const ok = await submitDriverLog({
-      shuttleId: shuttle.shuttleId,
-      issueType,
-      severity,
-      locationStopId,
-      notes: notes.trim(),
-    });
-    if (ok) {
+
+    setLogSubmitting(true);
+    setLogErrMsg(null);
+    setLogSavedMsg(null);
+
+    const stopObj = snapshot?.stops.find((s) => s.stopId === locationStopId);
+    const stopDisplay = stopObj
+      ? `${stopObj.code} · ${stopObj.name}`
+      : locationStopId;
+
+    const web3Key =
+      process.env.NEXT_PUBLIC_WEB3FORMS_ACCESS_KEY ||
+      "7d44ee4f-72ed-40d4-add3-e0cb15423c13";
+
+    const [mongoOk, w3Result] = await Promise.all([
+      submitDriverLog({
+        shuttleId: shuttle.shuttleId,
+        issueType,
+        severity,
+        locationStopId,
+        notes: notes.trim(),
+      }),
+      fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          access_key: web3Key,
+          subject: `[Arrivo LPU] Driver Constraint — ${issueType.replaceAll(
+            "_",
+            " "
+          )} (${severity.toUpperCase()})`,
+          from_name: `${driverName || shuttle.driverName} (${shuttle.label})`,
+          driver_name: driverName || shuttle.driverName,
+          driver_id: driverId || shuttle.driverId || "N/A",
+          vehicle: `${shuttle.label} (${shuttle.shortCode} · ${shuttle.plateNumber})`,
+          constraint_type: issueType.replaceAll("_", " "),
+          location_stop: stopDisplay,
+          severity: severity.toUpperCase(),
+          message: notes.trim(),
+          botcheck: "",
+        }),
+      })
+        .then(async (r) => {
+          const data = await r.json().catch(() => ({}));
+          return Boolean(r.ok && data.success);
+        })
+        .catch(() => false),
+    ]);
+
+    setLogSubmitting(false);
+
+    if (mongoOk || w3Result) {
       setNotes("");
-      setLogSavedMsg("Constraint logged & shared with Transport Office.");
-      setTimeout(() => setLogSavedMsg(null), 3500);
+      setLogSavedMsg(
+        w3Result && mongoOk
+          ? "Sent via Web3Forms email & logged to Transport Office."
+          : w3Result
+          ? "Report emailed via Web3Forms."
+          : "Logged to Transport Office (Web3Forms network unreachable)."
+      );
+      setTimeout(() => setLogSavedMsg(null), 5000);
+    } else {
+      setLogErrMsg("Could not submit constraint report. Please try again.");
     }
   }
 
@@ -768,11 +825,20 @@ export default function DriverPage() {
 
                 <button
                   type="submit"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
+                  disabled={logSubmitting}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-60"
                 >
                   <Send className="h-4 w-4" />
-                  Submit Constraint Log
+                  {logSubmitting
+                    ? "Sending to Web3Forms & Transport Office..."
+                    : "Submit Constraint Log"}
                 </button>
+
+                {logErrMsg && (
+                  <p className="text-xs font-semibold text-rose-700">
+                    {logErrMsg}
+                  </p>
+                )}
 
                 {logSavedMsg && (
                   <p className="text-xs font-semibold text-emerald-700">
