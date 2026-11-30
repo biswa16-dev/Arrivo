@@ -168,12 +168,41 @@ const GateSchema = new Schema(
   { timestamps: true }
 );
 
+const UserSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
+    passwordHash: { type: String, required: true },
+    role: {
+      type: String,
+      enum: ["passenger", "driver"],
+      required: true,
+      default: "passenger",
+    },
+    driverId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+    },
+  },
+  { timestamps: true }
+);
+
 export type StopDoc = InferSchemaType<typeof StopSchema>;
 export type RouteDoc = InferSchemaType<typeof RouteSchema>;
 export type ShuttleDoc = InferSchemaType<typeof ShuttleSchema>;
 export type CrowdReportDoc = InferSchemaType<typeof CrowdReportSchema>;
 export type DriverLogDoc = InferSchemaType<typeof DriverLogSchema>;
 export type GateDoc = InferSchemaType<typeof GateSchema>;
+export type UserDoc = InferSchemaType<typeof UserSchema>;
 
 export const StopModel =
   mongoose.models.Stop || mongoose.model("Stop", StopSchema);
@@ -188,3 +217,5 @@ export const DriverLogModel =
   mongoose.models.DriverLog || mongoose.model("DriverLog", DriverLogSchema);
 export const GateModel =
   mongoose.models.Gate || mongoose.model("Gate", GateSchema);
+export const UserModel =
+  mongoose.models.User || mongoose.model("User", UserSchema);

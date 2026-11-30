@@ -1,23 +1,27 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
-  AlertTriangle,
   BatteryCharging,
   Bus,
-  CheckCircle2,
   ClipboardList,
   Gauge,
+  KeyRound,
+  Lock,
   PauseCircle,
   PlayCircle,
   Send,
+  ShieldAlert,
 } from "lucide-react";
+import { AuthModal } from "@/components/AuthModal";
 import { Navbar, SafetyFooterNote } from "@/components/Navbar";
 import {
   OccupancyBadge,
   ShuttleStateBadge,
   VehicleTypeBadge,
 } from "@/components/StatusBadges";
+import { useAuth } from "@/hooks/useAuth";
 import { useTransitStream } from "@/hooks/useTransitStream";
 import type {
   DriverIssueType,
@@ -26,6 +30,9 @@ import type {
 } from "@/types/transit";
 
 export default function DriverPage() {
+  const { user, loading: authLoading, logout } = useAuth();
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
   const {
     snapshot,
     isConnected,
@@ -45,12 +52,6 @@ export default function DriverPage() {
     snapshot?.shuttles[0];
 
   const route = snapshot?.routes.find((r) => r.routeId === shuttle?.routeId);
-
-  const bunchingCue = snapshot?.bunchingAlerts.find(
-    (b) =>
-      b.trailShuttleId === shuttle?.shuttleId ||
-      b.leadShuttleId === shuttle?.shuttleId
-  );
 
   async function handleOccupancy(occupancy: OccupancyLevel) {
     if (!shuttle) return;
@@ -95,11 +96,11 @@ export default function DriverPage() {
               <span>Zero-Distraction Driver Companion</span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Driver Telemetry, Headway Pacing &amp; Constraint Log
+              Driver Telemetry &amp; Constraint Log
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Oversized tap controls for shuttle drivers — broadcast occupancy,
-              follow anti-bunching pacing cues, and surface route pressures.
+              Oversized tap controls for drivers — broadcast occupancy,
+              boarding state, and surface route pressures.
             </p>
           </div>
 
@@ -123,58 +124,69 @@ export default function DriverPage() {
           )}
         </section>
 
-        {!snapshot || !shuttle ? (
+        {authLoading ? (
+          <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        ) : !user || user.role !== "driver" ? (
+          <section className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
+              {user?.role === "passenger" ? (
+                <ShieldAlert className="h-7 w-7 text-rose-600" />
+              ) : (
+                <Lock className="h-7 w-7 text-teal-700" />
+              )}
+            </div>
+
+            <h2 className="mt-4 text-xl font-bold text-slate-900">
+              {user?.role === "passenger"
+                ? "Driver Mode Restricted"
+                : "Driver Authentication Required"}
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-600">
+              {user?.role === "passenger"
+                ? `You are signed in as a Passenger (${user.email}). Passengers cannot access Driver Mode — only verified campus drivers with a 4-digit Driver ID can open driver controls.`
+                : "Sign in or sign up as a Driver with your 4-digit Driver ID to access cabin occupancy, boarding toggles, and constraint logging."}
+            </p>
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              {user?.role === "passenger" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await logout();
+                      setAuthModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-teal-800"
+                  >
+                    <KeyRound className="h-4 w-4" />
+                    Switch to Driver Account
+                  </button>
+                  <Link
+                    href="/"
+                    className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    Back to Live Campus
+                  </Link>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAuthModalOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-teal-800"
+                >
+                  <KeyRound className="h-4 w-4" />
+                  Driver Login / Sign up (4-Digit ID)
+                </button>
+              )}
+            </div>
+          </section>
+        ) : !snapshot || !shuttle ? (
           <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-white" />
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left 7 Cols: Pacing Cue + Large Tap Controls */}
+            {/* Left 7 Cols: Large Tap Controls */}
             <div className="space-y-6 lg:col-span-7">
-              {/* Headway Pacing Banner */}
-              <div
-                className={`rounded-2xl border p-5 shadow-xs ${
-                  bunchingCue
-                    ? "border-amber-300 bg-amber-50"
-                    : "border-emerald-200 bg-emerald-50/70"
-                }`}
-              >
-                <div className="flex items-start gap-3.5">
-                  {bunchingCue ? (
-                    <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
-                  ) : (
-                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
-                  )}
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                      Live Headway Pacing Guidance
-                    </p>
-                    {bunchingCue ? (
-                      <>
-                        <h2 className="mt-1 text-lg font-bold text-slate-900">
-                          {bunchingCue.trailShuttleId === shuttle.shuttleId
-                            ? `Hold ${Math.round(
-                                bunchingCue.recommendedHoldSeconds / 60
-                              )} min at ${bunchingCue.nextStopName}`
-                            : `Lead Vehicle Alert — ${bunchingCue.trailShuttleLabel} is right behind`}
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-700">
-                          {bunchingCue.message}
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <h2 className="mt-1 text-lg font-bold text-slate-900">
-                          Spacing Optimal — Continue Normal Loop Pace
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-600">
-                          You are maintaining healthy headway on{" "}
-                          {route?.name || "your route"}.
-                        </p>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-
               {/* Vehicle Status Summary */}
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -435,6 +447,12 @@ export default function DriverPage() {
       </main>
 
       <SafetyFooterNote />
+      <AuthModal
+        open={authModalOpen}
+        initialMode="login"
+        initialRole="driver"
+        onClose={() => setAuthModalOpen(false)}
+      />
     </div>
   );
 }
