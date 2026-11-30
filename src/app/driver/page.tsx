@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
+import { GolfCartIcon } from "@/components/GolfCartIcon";
 import { Navbar, SafetyFooterNote } from "@/components/Navbar";
 import {
   OccupancyBadge,
@@ -804,9 +805,18 @@ export default function DriverPage() {
                           </p>
 
                           {reqItem.status === "accepted" ? (
-                            <p className="mt-1.5 font-semibold text-emerald-700">
-                              ✓ Taken by {reqItem.acceptedByDriverName} (
-                              {reqItem.acceptedByShuttleLabel})
+                            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 font-semibold text-emerald-700">
+                              <span>
+                                ✓ Taken by {reqItem.acceptedByDriverName}
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100/80 px-1.5 py-0.5 text-[11px] text-emerald-900">
+                                <GolfCartIcon className="h-3.5 w-3.5" />
+                                <span>
+                                  {(
+                                    reqItem.acceptedByShuttleLabel || ""
+                                  ).replace(/\uFFFD/g, "·")}
+                                </span>
+                              </span>
                             </p>
                           ) : (
                             <div className="mt-2.5 grid grid-cols-3 gap-1.5">
@@ -822,7 +832,7 @@ export default function DriverPage() {
                                     driverId:
                                       driverId || user.driverId || "1001",
                                     shuttleId: shuttle.shuttleId,
-                                    shuttleLabel: `${shuttle.shortCode} · ${shuttle.label}`,
+                                    shuttleLabel: `${shuttle.shortCode} - ${shuttle.label}`,
                                   })
                                 }
                                 className="inline-flex items-center justify-center gap-1 rounded-lg bg-teal-700 px-2 py-1.5 text-[11px] font-bold text-white transition hover:bg-teal-800"

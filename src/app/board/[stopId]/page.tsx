@@ -695,7 +695,11 @@ export default function StopBoardPage({
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-sm text-slate-600">
                             <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
-                              <Bus className="h-4 w-4 text-slate-500" />
+                              {arr.vehicleType === "golf_cart" ? (
+                                <GolfCartIcon className="h-4 w-4 text-teal-700" />
+                              ) : (
+                                <Bus className="h-4 w-4 text-slate-500" />
+                              )}
                               {arr.shuttleLabel} ({arr.plateNumber})
                             </span>
                             <VehicleTypeBadge vehicleType={arr.vehicleType} />
@@ -790,8 +794,17 @@ export default function StopBoardPage({
                             r.destinationStopId}
                         </p>
                         {r.status === "accepted" && r.acceptedByDriverName && (
-                          <p className="mt-1 font-semibold text-emerald-700">
-                            ✓ {r.acceptedByDriverName} ({r.acceptedByShuttleLabel})
+                          <p className="mt-1 flex flex-wrap items-center gap-1.5 font-semibold text-emerald-700">
+                            <span>✓ {r.acceptedByDriverName}</span>
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100/80 px-1.5 py-0.5 text-[11px] text-emerald-900">
+                              <GolfCartIcon className="h-3.5 w-3.5" />
+                              <span>
+                                {(r.acceptedByShuttleLabel || "").replace(
+                                  /\uFFFD/g,
+                                  "·"
+                                )}
+                              </span>
+                            </span>
                           </p>
                         )}
                       </div>

@@ -822,7 +822,10 @@ async function getLiveRideRequests(): Promise<RideRequestDTO[]> {
       acceptedByDriverName: r.acceptedByDriverName || "",
       acceptedByDriverId: r.acceptedByDriverId || "",
       acceptedByShuttleId: r.acceptedByShuttleId || "",
-      acceptedByShuttleLabel: r.acceptedByShuttleLabel || "",
+      acceptedByShuttleLabel: String(r.acceptedByShuttleLabel || "").replace(
+        /\uFFFD/g,
+        "·"
+      ),
       seenByDriverNames: r.seenByDriverNames || [],
       rejectedByDriverIds: r.rejectedByDriverIds || [],
       createdAt: new Date(r.createdAt || Date.now()).toISOString(),
@@ -1334,7 +1337,9 @@ export async function respondToRideRequest(input: {
       reqItem.acceptedByDriverName = input.driverName;
       reqItem.acceptedByDriverId = input.driverId;
       reqItem.acceptedByShuttleId = input.shuttleId || "";
-      reqItem.acceptedByShuttleLabel = input.shuttleLabel || "Campus Vehicle";
+      reqItem.acceptedByShuttleLabel = String(
+        input.shuttleLabel || "Campus Vehicle"
+      ).replace(/\uFFFD/g, "·");
     } else if (input.action === "seen") {
       if (reqItem.status === "pending") {
         reqItem.status = "seen";
