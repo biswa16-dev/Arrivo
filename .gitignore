@@ -1,0 +1,16 @@
+# Dependencies
+/node_modules
+
+# Next.js build output
+/.next/
+/out/
+
+# Local environment files
+.env
+.env*.local
+
+# TypeScript & debug logs
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+.DS_Store

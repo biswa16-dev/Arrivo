@@ -1,0 +1,175 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type {
+  CrowdLevel,
+  DriverIssueType,
+  OccupancyLevel,
+  RickshawAvailability,
+  ShuttleStatus,
+  TransitSnapshot,
+} from "@/types/transit";
+
+export function useTransitStream() {
+  const [snapshot, setSnapshot] = useState<TransitSnapshot | null>(null);
+  const [isConnected, setIsConnected] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchSnapshot = useCallback(async () => {
+    try {
+      const res = await fetch("/api/snapshot", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load transit snapshot");
+      const data = (await res.json()) as TransitSnapshot;
+      setSnapshot(data);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Network error");
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchSnapshot();
+
+    const source = new EventSource("/api/stream");
+    source.onopen = () => {
+      setIsConnected(true);
+      setError(null);
+    };
+    source.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data) as TransitSnapshot;
+        setSnapshot(data);
+        setIsConnected(true);
+      } catch {
+        // Ignore heartbeat / malformed frames
+      }
+    };
+    source.onerror = () => {
+      setIsConnected(false);
+    };
+
+    return () => {
+      source.close();
+    };
+  }, [fetchSnapshot]);
+
+  const reportCrowd = useCallback(
+    async (
+      stopId: string,
+      level: CrowdLevel,
+      reporterRole: "student" | "marshal" | "driver" = "student",
+      note = ""
+    ) => {
+      const res = await fetch(`/api/stops/${stopId}/crowd`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ level, reporterRole, note }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as TransitSnapshot;
+        setSnapshot(data);
+      }
+    },
+    []
+  );
+
+  const updateShuttle = useCallback(
+    async (
+      shuttleId: string,
+      payload: {
+        occupancy?: OccupancyLevel;
+        status?: ShuttleStatus;
+        speedKmph?: number;
+        advanceTick?: boolean;
+      }
+    ) => {
+      const res = await fetch(`/api/shuttles/${shuttleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as TransitSnapshot;
+        setSnapshot(data);
+      }
+    },
+    []
+  );
+
+  const submitDriverLog = useCallback(
+    async (payload: {
+      shuttleId: string;
+      issueType: DriverIssueType;
+      severity: "low" | "medium" | "high";
+      locationStopId?: string;
+      notes: string;
+    }) => {
+      const res = await fetch("/api/driver/logs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as TransitSnapshot;
+        setSnapshot(data);
+        return true;
+      }
+      return false;
+    },
+    []
+  );
+
+  const resolveDriverLog = useCallback(
+    async (logId: string, resolved: boolean) => {
+      const res = await fetch("/api/driver/logs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ logId, resolved }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as TransitSnapshot;
+        setSnapshot(data);
+      }
+    },
+    []
+  );
+
+  const updateGate = useCallback(
+    async (gateId: string, rickshawAvailability: RickshawAvailability) => {
+      const res = await fetch(`/api/gates/${gateId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rickshawAvailability }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as TransitSnapshot;
+        setSnapshot(data);
+      }
+    },
+    []
+  );
+
+  const toggleSimulation = useCallback(async (running: boolean) => {
+    const res = await fetch("/api/snapshot", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ simulationRunning: running }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as TransitSnapshot;
+      setSnapshot(data);
+    }
+  }, []);
+
+  return {
+    snapshot,
+    isConnected,
+    error,
+    reportCrowd,
+    updateShuttle,
+    submitDriverLog,
+    resolveDriverLog,
+    updateGate,
+    toggleSimulation,
+  };
+}
