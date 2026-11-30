@@ -167,6 +167,24 @@ export interface GateDTO {
   fares: GateFare[];
 }
 
+export type RideRequestStatus = "pending" | "seen" | "accepted" | "rejected";
+
+export interface RideRequestDTO {
+  id: string;
+  passengerName: string;
+  pickupStopId: string;
+  destinationStopId: string;
+  seatsRequested: number;
+  status: RideRequestStatus;
+  acceptedByDriverName?: string;
+  acceptedByDriverId?: string;
+  acceptedByShuttleId?: string;
+  acceptedByShuttleLabel?: string;
+  seenByDriverNames?: string[];
+  rejectedByDriverIds?: string[];
+  createdAt: string;
+}
+
 export interface TransitSnapshot {
   dbMode: "mongodb" | "memory-fallback";
   timestamp: string;
@@ -181,4 +199,5 @@ export interface TransitSnapshot {
   bunchingAlerts: BunchingAlert[];
   driverLogs: DriverLogDTO[];
   gates: GateDTO[];
+  rideRequests: RideRequestDTO[];
 }

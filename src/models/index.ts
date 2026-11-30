@@ -202,6 +202,32 @@ const UserSchema = new Schema(
   { timestamps: true }
 );
 
+const RideRequestSchema = new Schema(
+  {
+    passengerName: { type: String, required: true, trim: true },
+    pickupStopId: { type: String, required: true, index: true },
+    destinationStopId: { type: String, required: true },
+    seatsRequested: { type: Number, required: true, min: 1, max: 20 },
+    status: {
+      type: String,
+      enum: ["pending", "seen", "accepted", "rejected"],
+      default: "pending",
+    },
+    acceptedByDriverName: { type: String, default: "" },
+    acceptedByDriverId: { type: String, default: "" },
+    acceptedByShuttleId: { type: String, default: "" },
+    acceptedByShuttleLabel: { type: String, default: "" },
+    seenByDriverNames: [{ type: String }],
+    rejectedByDriverIds: [{ type: String }],
+    expiresAt: {
+      type: Date,
+      required: true,
+      index: { expires: 0 },
+    },
+  },
+  { timestamps: true }
+);
+
 export type StopDoc = InferSchemaType<typeof StopSchema>;
 export type RouteDoc = InferSchemaType<typeof RouteSchema>;
 export type ShuttleDoc = InferSchemaType<typeof ShuttleSchema>;
@@ -209,6 +235,7 @@ export type CrowdReportDoc = InferSchemaType<typeof CrowdReportSchema>;
 export type DriverLogDoc = InferSchemaType<typeof DriverLogSchema>;
 export type GateDoc = InferSchemaType<typeof GateSchema>;
 export type UserDoc = InferSchemaType<typeof UserSchema>;
+export type RideRequestDoc = InferSchemaType<typeof RideRequestSchema>;
 
 export const StopModel =
   mongoose.models.Stop || mongoose.model("Stop", StopSchema);
@@ -225,3 +252,6 @@ export const GateModel =
   mongoose.models.Gate || mongoose.model("Gate", GateSchema);
 export const UserModel =
   mongoose.models.User || mongoose.model("User", UserSchema);
+export const RideRequestModel =
+  mongoose.models.RideRequest ||
+  mongoose.model("RideRequest", RideRequestSchema);

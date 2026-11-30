@@ -38,7 +38,10 @@ export function useTransitStream() {
     source.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data) as TransitSnapshot;
-        setSnapshot(data);
+        setSnapshot((prev) => ({
+          ...data,
+          rideRequests: data.rideRequests ?? prev?.rideRequests ?? [],
+        }));
         setIsConnected(true);
       } catch {
         // Ignore heartbeat / malformed frames
@@ -171,6 +174,57 @@ export function useTransitStream() {
     }
   }, []);
 
+  const submitRideRequest = useCallback(
+    async (payload: {
+      passengerName: string;
+      pickupStopId: string;
+      destinationStopId: string;
+      seatsRequested: number;
+    }) => {
+      const res = await fetch("/api/ride-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.snapshot) {
+        setSnapshot(data.snapshot as TransitSnapshot);
+        return { ok: true as const, request: data.request };
+      }
+      return {
+        ok: false as const,
+        error: data.error || "Could not submit ride request.",
+      };
+    },
+    []
+  );
+
+  const respondRideRequest = useCallback(
+    async (
+      requestId: string,
+      payload: {
+        action: "accept" | "seen" | "reject";
+        driverName?: string;
+        driverId?: string;
+        shuttleId?: string;
+        shuttleLabel?: string;
+      }
+    ) => {
+      const res = await fetch(`/api/ride-requests/${requestId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as TransitSnapshot;
+        setSnapshot(data);
+        return true;
+      }
+      return false;
+    },
+    []
+  );
+
   return {
     snapshot,
     isConnected,
@@ -181,5 +235,7 @@ export function useTransitStream() {
     resolveDriverLog,
     updateGate,
     toggleSimulation,
+    submitRideRequest,
+    respondRideRequest,
   };
 }

@@ -4,6 +4,7 @@ import {
   CrowdReportModel,
   DriverLogModel,
   GateModel,
+  RideRequestModel,
   RouteModel,
   ShuttleModel,
   StopModel,
@@ -23,6 +24,7 @@ import type {
   DriverLogDTO,
   GateDTO,
   OccupancyLevel,
+  RideRequestDTO,
   RickshawAvailability,
   RouteDTO,
   ShuttleDTO,
@@ -52,6 +54,7 @@ interface EngineState {
   shuttles: ShuttleDTO[];
   gates: GateDTO[];
   driverLogs: DriverLogDTO[];
+  rideRequests: RideRequestDTO[];
   memoryCrowds: MemoryCrowdItem[];
   boardingTicksLeft: Record<string, number>;
   lastBoardedStop: Record<string, string>;
@@ -63,6 +66,10 @@ interface EngineState {
 declare global {
   // eslint-disable-next-line no-var
   var _transitEngineState: EngineState | undefined;
+  // eslint-disable-next-line no-var
+  var _transitTickerTimer: ReturnType<typeof setInterval> | undefined;
+  // eslint-disable-next-line no-var
+  var _arrivoLiveEmitter: EventEmitter | undefined;
 }
 
 const state: EngineState = global._transitEngineState || {
@@ -74,6 +81,7 @@ const state: EngineState = global._transitEngineState || {
   shuttles: [],
   gates: [],
   driverLogs: [],
+  rideRequests: [],
   memoryCrowds: [],
   boardingTicksLeft: {},
   lastBoardedStop: {},
@@ -84,6 +92,23 @@ const state: EngineState = global._transitEngineState || {
 
 state.emitter.setMaxListeners(100);
 global._transitEngineState = state;
+
+if (!global._arrivoLiveEmitter) {
+  global._arrivoLiveEmitter = new EventEmitter();
+  global._arrivoLiveEmitter.setMaxListeners(100);
+}
+
+function getLiveEmitter(): EventEmitter {
+  if (!global._arrivoLiveEmitter) {
+    global._arrivoLiveEmitter = new EventEmitter();
+    global._arrivoLiveEmitter.setMaxListeners(100);
+  }
+  return global._arrivoLiveEmitter;
+}
+
+function emitLiveSnapshot(snapshot: TransitSnapshot): void {
+  getLiveEmitter().emit("snapshot", snapshot);
+}
 
 function computePolylinePoint(
   points: { x: number; y: number }[],
@@ -177,7 +202,12 @@ function getStopProgressOnRoute(stop: StopDTO, route: RouteDTO): number {
 }
 
 export async function ensureInitialized(): Promise<void> {
-  if (state.initialized && state.shuttles.length >= SEED_SHUTTLES.length) return;
+  if (state.initialized && state.shuttles.length >= SEED_SHUTTLES.length) {
+    if (!global._transitTickerTimer) {
+      startSimulationTicker();
+    }
+    return;
+  }
 
   const connected = await connectDB();
   if (connected) {
@@ -277,12 +307,16 @@ export async function ensureInitialized(): Promise<void> {
 }
 
 async function reloadFromMongo(): Promise<void> {
-  const [stops, routes, shuttles, gates, logs] = await Promise.all([
+  const [stops, routes, shuttles, gates, logs, requests] = await Promise.all([
     StopModel.find().lean(),
     RouteModel.find().lean(),
     ShuttleModel.find().lean(),
     GateModel.find().lean(),
     DriverLogModel.find().sort({ createdAt: -1 }).limit(30).lean(),
+    RideRequestModel.find({ expiresAt: { $gt: new Date() } })
+      .sort({ createdAt: -1 })
+      .limit(25)
+      .lean(),
   ]);
 
   state.stops = stops.map((s: any) => ({
@@ -386,6 +420,22 @@ async function reloadFromMongo(): Promise<void> {
     resolved: Boolean(l.resolved),
     createdAt: new Date(l.createdAt || Date.now()).toISOString(),
   }));
+
+  state.rideRequests = requests.map((r: any) => ({
+    id: String(r._id),
+    passengerName: r.passengerName,
+    pickupStopId: r.pickupStopId,
+    destinationStopId: r.destinationStopId,
+    seatsRequested: r.seatsRequested,
+    status: r.status,
+    acceptedByDriverName: r.acceptedByDriverName || "",
+    acceptedByDriverId: r.acceptedByDriverId || "",
+    acceptedByShuttleId: r.acceptedByShuttleId || "",
+    acceptedByShuttleLabel: r.acceptedByShuttleLabel || "",
+    seenByDriverNames: r.seenByDriverNames || [],
+    rejectedByDriverIds: r.rejectedByDriverIds || [],
+    createdAt: new Date(r.createdAt || Date.now()).toISOString(),
+  }));
 }
 
 function findNextStopForShuttle(
@@ -408,18 +458,20 @@ function findNextStopForShuttle(
 }
 
 function startSimulationTicker(): void {
-  if (state.tickerStarted) return;
+  if (global._transitTickerTimer) {
+    clearInterval(global._transitTickerTimer);
+  }
   state.tickerStarted = true;
 
   // Seed initial boarding dwell timers for vehicles starting in "boarding"
   for (const sh of state.shuttles) {
-    if (sh.status === "boarding") {
+    if (sh.status === "boarding" && !state.boardingTicksLeft[sh.shuttleId]) {
       state.boardingTicksLeft[sh.shuttleId] = 4;
       if (sh.currentStopId) state.lastBoardedStop[sh.shuttleId] = sh.currentStopId;
     }
   }
 
-  setInterval(async () => {
+  global._transitTickerTimer = setInterval(async () => {
     if (!state.simulationRunning || !state.initialized) return;
 
     const dtSeconds = 2;
@@ -510,16 +562,17 @@ function startSimulationTicker(): void {
     }
 
     const snapshot = await getTransitSnapshot();
-    state.emitter.emit("snapshot", snapshot);
+    emitLiveSnapshot(snapshot);
   }, 2000);
 }
 
 export function subscribeToSnapshots(
   listener: (snapshot: TransitSnapshot) => void
 ): () => void {
-  state.emitter.on("snapshot", listener);
+  const emitter = getLiveEmitter();
+  emitter.on("snapshot", listener);
   return () => {
-    state.emitter.off("snapshot", listener);
+    emitter.off("snapshot", listener);
   };
 }
 
@@ -751,10 +804,40 @@ function computeStopEtas(
   return result;
 }
 
+async function getLiveRideRequests(): Promise<RideRequestDTO[]> {
+  if (state.dbMode === "mongodb") {
+    const docs = await RideRequestModel.find({
+      expiresAt: { $gt: new Date() },
+    })
+      .sort({ createdAt: -1 })
+      .limit(25)
+      .lean();
+    state.rideRequests = docs.map((r: any) => ({
+      id: String(r._id),
+      passengerName: r.passengerName,
+      pickupStopId: r.pickupStopId,
+      destinationStopId: r.destinationStopId,
+      seatsRequested: r.seatsRequested,
+      status: r.status,
+      acceptedByDriverName: r.acceptedByDriverName || "",
+      acceptedByDriverId: r.acceptedByDriverId || "",
+      acceptedByShuttleId: r.acceptedByShuttleId || "",
+      acceptedByShuttleLabel: r.acceptedByShuttleLabel || "",
+      seenByDriverNames: r.seenByDriverNames || [],
+      rejectedByDriverIds: r.rejectedByDriverIds || [],
+      createdAt: new Date(r.createdAt || Date.now()).toISOString(),
+    }));
+  }
+  return Array.isArray(state.rideRequests) ? state.rideRequests : [];
+}
+
 export async function getTransitSnapshot(): Promise<TransitSnapshot> {
   await ensureInitialized();
   const bunchingAlerts = computeBunchingAlerts();
-  const [stopCrowds] = await Promise.all([getStopCrowdMap()]);
+  const [stopCrowds, rideRequests] = await Promise.all([
+    getStopCrowdMap(),
+    getLiveRideRequests(),
+  ]);
   const stopEtas = computeStopEtas(bunchingAlerts);
   const peak = detectPeakWindow();
 
@@ -772,6 +855,7 @@ export async function getTransitSnapshot(): Promise<TransitSnapshot> {
     bunchingAlerts,
     driverLogs: state.driverLogs,
     gates: state.gates,
+    rideRequests,
   };
 }
 
@@ -812,7 +896,7 @@ export async function submitCrowdReport(input: {
   }
 
   const snapshot = await getTransitSnapshot();
-  state.emitter.emit("snapshot", snapshot);
+  emitLiveSnapshot(snapshot);
   return snapshot;
 }
 
@@ -975,7 +1059,7 @@ export async function updateShuttleState(input: {
   }
 
   const snapshot = await getTransitSnapshot();
-  state.emitter.emit("snapshot", snapshot);
+  emitLiveSnapshot(snapshot);
   return snapshot;
 }
 
@@ -1015,7 +1099,7 @@ export async function createDriverLog(input: {
   }
 
   const snapshot = await getTransitSnapshot();
-  state.emitter.emit("snapshot", snapshot);
+  emitLiveSnapshot(snapshot);
   return snapshot;
 }
 
@@ -1034,7 +1118,7 @@ export async function toggleDriverLogResolved(
   }
 
   const snapshot = await getTransitSnapshot();
-  state.emitter.emit("snapshot", snapshot);
+  emitLiveSnapshot(snapshot);
   return snapshot;
 }
 
@@ -1085,7 +1169,7 @@ export async function updateGateAvailability(input: {
   }
 
   const snapshot = await getTransitSnapshot();
-  state.emitter.emit("snapshot", snapshot);
+  emitLiveSnapshot(snapshot);
   return snapshot;
 }
 
@@ -1095,7 +1179,7 @@ export async function toggleSimulation(
   await ensureInitialized();
   state.simulationRunning = running;
   const snapshot = await getTransitSnapshot();
-  state.emitter.emit("snapshot", snapshot);
+  emitLiveSnapshot(snapshot);
   return snapshot;
 }
 
@@ -1178,3 +1262,117 @@ export function planTrip(
     subtext,
   };
 }
+
+export async function createRideRequest(input: {
+  passengerName: string;
+  pickupStopId: string;
+  destinationStopId: string;
+  seatsRequested: number;
+}): Promise<{ snapshot: TransitSnapshot; request: RideRequestDTO }> {
+  await ensureInitialized();
+  if (!Array.isArray(state.rideRequests)) state.rideRequests = [];
+
+  const expiresAt = new Date(Date.now() + 30 * 60_000);
+  const payload = {
+    passengerName: input.passengerName.trim(),
+    pickupStopId: input.pickupStopId,
+    destinationStopId: input.destinationStopId,
+    seatsRequested: Math.max(1, Math.min(20, input.seatsRequested)),
+    status: "pending" as const,
+    acceptedByDriverName: "",
+    acceptedByDriverId: "",
+    acceptedByShuttleId: "",
+    acceptedByShuttleLabel: "",
+    seenByDriverNames: [] as string[],
+    rejectedByDriverIds: [] as string[],
+  };
+
+  let createdReq: RideRequestDTO;
+  if (state.dbMode === "mongodb") {
+    const doc = await RideRequestModel.create({
+      ...payload,
+      expiresAt,
+    });
+    createdReq = {
+      id: String(doc._id),
+      ...payload,
+      createdAt: new Date(doc.createdAt).toISOString(),
+    };
+  } else {
+    createdReq = {
+      id: `req-${Date.now()}`,
+      ...payload,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  state.rideRequests.unshift(createdReq);
+  if (state.rideRequests.length > 25) {
+    state.rideRequests = state.rideRequests.slice(0, 25);
+  }
+
+  const snapshot = await getTransitSnapshot();
+  emitLiveSnapshot(snapshot);
+  return { snapshot, request: createdReq };
+}
+
+export async function respondToRideRequest(input: {
+  requestId: string;
+  action: "accept" | "seen" | "reject";
+  driverName: string;
+  driverId: string;
+  shuttleId?: string;
+  shuttleLabel?: string;
+}): Promise<TransitSnapshot> {
+  await ensureInitialized();
+  if (!Array.isArray(state.rideRequests)) state.rideRequests = [];
+
+  const reqItem = state.rideRequests.find((r) => r.id === input.requestId);
+  if (reqItem) {
+    if (input.action === "accept") {
+      reqItem.status = "accepted";
+      reqItem.acceptedByDriverName = input.driverName;
+      reqItem.acceptedByDriverId = input.driverId;
+      reqItem.acceptedByShuttleId = input.shuttleId || "";
+      reqItem.acceptedByShuttleLabel = input.shuttleLabel || "Campus Vehicle";
+    } else if (input.action === "seen") {
+      if (reqItem.status === "pending") {
+        reqItem.status = "seen";
+      }
+      const list = reqItem.seenByDriverNames || [];
+      if (!list.includes(input.driverName)) {
+        reqItem.seenByDriverNames = [...list, input.driverName];
+      }
+    } else if (input.action === "reject") {
+      const rej = reqItem.rejectedByDriverIds || [];
+      if (!rej.includes(input.driverId)) {
+        reqItem.rejectedByDriverIds = [...rej, input.driverId];
+      }
+      if (reqItem.status !== "accepted") {
+        reqItem.status = "rejected";
+      }
+    }
+
+    if (state.dbMode === "mongodb") {
+      await RideRequestModel.updateOne(
+        { _id: reqItem.id },
+        {
+          $set: {
+            status: reqItem.status,
+            acceptedByDriverName: reqItem.acceptedByDriverName || "",
+            acceptedByDriverId: reqItem.acceptedByDriverId || "",
+            acceptedByShuttleId: reqItem.acceptedByShuttleId || "",
+            acceptedByShuttleLabel: reqItem.acceptedByShuttleLabel || "",
+            seenByDriverNames: reqItem.seenByDriverNames || [],
+            rejectedByDriverIds: reqItem.rejectedByDriverIds || [],
+          },
+        }
+      ).catch(() => {});
+    }
+  }
+
+  const snapshot = await getTransitSnapshot();
+  emitLiveSnapshot(snapshot);
+  return snapshot;
+}
+

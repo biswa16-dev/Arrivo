@@ -5,8 +5,10 @@ import Link from "next/link";
 import {
   BatteryCharging,
   Bus,
+  Check,
   CheckCircle2,
   ClipboardList,
+  Eye,
   Gauge,
   KeyRound,
   Lock,
@@ -18,6 +20,7 @@ import {
   Send,
   ShieldAlert,
   Users,
+  X,
 } from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
 import { Navbar, SafetyFooterNote } from "@/components/Navbar";
@@ -44,6 +47,7 @@ export default function DriverPage() {
     isConnected,
     updateShuttle,
     submitDriverLog,
+    respondRideRequest,
   } = useTransitStream();
 
   // Broadcast form states
@@ -217,13 +221,7 @@ export default function DriverPage() {
 
     if (mongoOk || w3Result) {
       setNotes("");
-      setLogSavedMsg(
-        w3Result && mongoOk
-          ? "Sent via Web3Forms email & logged to Transport Office."
-          : w3Result
-          ? "Report emailed via Web3Forms."
-          : "Logged to Transport Office (Web3Forms network unreachable)."
-      );
+      setLogSavedMsg("Report submitted to Transport Office.");
       setTimeout(() => setLogSavedMsg(null), 5000);
     } else {
       setLogErrMsg("Could not submit constraint report. Please try again.");
@@ -728,8 +726,157 @@ export default function DriverPage() {
               </div>
             </div>
 
-            {/* Right 5 Cols: Driver Constraint Log */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5 h-fit">
+            {/* Right 5 Cols: Rapido-Style Incoming Passenger Requests + Constraint Log */}
+            <div className="space-y-6 lg:col-span-5">
+              {/* Incoming Passenger Requests (Rapido-style) */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Users className="h-4 w-4 text-teal-700" />
+                    <h3 className="text-base font-bold text-slate-900">
+                      Passenger Ride Requests
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-teal-50 px-2.5 py-0.5 font-mono text-xs font-bold text-teal-800">
+                    {
+                      (snapshot.rideRequests || []).filter(
+                        (r) => r.status === "pending" || r.status === "seen"
+                      ).length
+                    }{" "}
+                    Open
+                  </span>
+                </div>
+
+                {(snapshot.rideRequests || []).length === 0 ? (
+                  <p className="mt-3 text-xs text-slate-500">
+                    No passenger pickup requests yet. Requests submitted on Stop
+                    Boards appear here live.
+                  </p>
+                ) : (
+                  <div className="mt-3 max-h-[360px] space-y-2.5 overflow-y-auto pr-1">
+                    {(snapshot.rideRequests || []).slice(0, 8).map((reqItem) => {
+                      const pickupName =
+                        snapshot.stops
+                          .find((st) => st.stopId === reqItem.pickupStopId)
+                          ?.name.split(" (")[0] || reqItem.pickupStopId;
+                      const destName =
+                        snapshot.stops
+                          .find((st) => st.stopId === reqItem.destinationStopId)
+                          ?.name.split(" (")[0] || reqItem.destinationStopId;
+
+                      return (
+                        <div
+                          key={reqItem.id}
+                          className={`rounded-xl border p-3.5 text-xs ${
+                            reqItem.status === "accepted"
+                              ? "border-emerald-200 bg-emerald-50/50"
+                              : reqItem.status === "rejected"
+                              ? "border-slate-200 bg-slate-50 opacity-65"
+                              : reqItem.status === "seen"
+                              ? "border-blue-200 bg-blue-50/40"
+                              : "border-amber-200 bg-amber-50/40"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-900">
+                              {reqItem.passengerName} · {reqItem.seatsRequested}{" "}
+                              {reqItem.seatsRequested === 1 ? "seat" : "seats"}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                reqItem.status === "accepted"
+                                  ? "bg-emerald-600 text-white"
+                                  : reqItem.status === "seen"
+                                  ? "bg-blue-700 text-white"
+                                  : reqItem.status === "rejected"
+                                  ? "bg-rose-600 text-white"
+                                  : "bg-amber-600 text-white"
+                              }`}
+                            >
+                              {reqItem.status === "seen"
+                                ? "On Read"
+                                : reqItem.status}
+                            </span>
+                          </div>
+
+                          <p className="mt-1 font-mono text-[11px] font-semibold text-slate-700">
+                            {pickupName} → {destName}
+                          </p>
+
+                          {reqItem.status === "accepted" ? (
+                            <p className="mt-1.5 font-semibold text-emerald-700">
+                              ✓ Taken by {reqItem.acceptedByDriverName} (
+                              {reqItem.acceptedByShuttleLabel})
+                            </p>
+                          ) : (
+                            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  respondRideRequest(reqItem.id, {
+                                    action: "accept",
+                                    driverName:
+                                      driverName ||
+                                      user.name ||
+                                      shuttle.driverName,
+                                    driverId:
+                                      driverId || user.driverId || "1001",
+                                    shuttleId: shuttle.shuttleId,
+                                    shuttleLabel: `${shuttle.shortCode} · ${shuttle.label}`,
+                                  })
+                                }
+                                className="inline-flex items-center justify-center gap-1 rounded-lg bg-teal-700 px-2 py-1.5 text-[11px] font-bold text-white transition hover:bg-teal-800"
+                              >
+                                <Check className="h-3 w-3" />
+                                Take Ride
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  respondRideRequest(reqItem.id, {
+                                    action: "seen",
+                                    driverName:
+                                      driverName ||
+                                      user.name ||
+                                      shuttle.driverName,
+                                    driverId:
+                                      driverId || user.driverId || "1001",
+                                  })
+                                }
+                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-blue-200 bg-white px-2 py-1.5 text-[11px] font-bold text-blue-700 transition hover:bg-blue-50"
+                              >
+                                <Eye className="h-3 w-3" />
+                                On Read
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  respondRideRequest(reqItem.id, {
+                                    action: "reject",
+                                    driverName:
+                                      driverName ||
+                                      user.name ||
+                                      shuttle.driverName,
+                                    driverId:
+                                      driverId || user.driverId || "1001",
+                                  })
+                                }
+                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-50"
+                              >
+                                <X className="h-3 w-3" />
+                                Reject
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Driver Constraint Log */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
               <div className="flex items-center gap-2">
                 <ClipboardList className="h-5 w-5 text-blue-700" />
                 <h3 className="text-lg font-bold text-slate-900">
@@ -830,7 +977,7 @@ export default function DriverPage() {
                 >
                   <Send className="h-4 w-4" />
                   {logSubmitting
-                    ? "Sending to Web3Forms & Transport Office..."
+                    ? "Submitting report..."
                     : "Submit Constraint Log"}
                 </button>
 
@@ -846,6 +993,7 @@ export default function DriverPage() {
                   </p>
                 )}
               </form>
+              </div>
             </div>
           </div>
         )}
