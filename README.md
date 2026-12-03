@@ -8,12 +8,6 @@
   <strong>P05 · Waiting for the Shuttle</strong> — Real-time campus shuttle tracking, stop crowd signals, bunching prevention, and fair-fare transparency for Lovely Professional University (LPU).
 </p>
 
-<p align="center">
-  <a href="https://arrivo-amber.vercel.app"><strong>Live App (Vercel)</strong></a> ·
-  <a href="https://arrivo-backend-hjsp.onrender.com/api/health"><strong>Backend Health (Render)</strong></a> ·
-  <a href="./DEPLOYMENT.md"><strong>Deployment Guide</strong></a>
-</p>
-
 ---
 
 ## Overview
