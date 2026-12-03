@@ -36,11 +36,15 @@ export async function connectDB(): Promise<boolean> {
     return false;
   }
 
+  const isLocalUri =
+    MONGODB_URI.includes("127.0.0.1") || MONGODB_URI.includes("localhost");
+  const timeoutMs = isLocalUri ? 2000 : 8000;
+
   if (!cached.promise) {
     cached.promise = mongoose.connect(MONGODB_URI, {
       bufferCommands: false,
-      serverSelectionTimeoutMS: 2000,
-      connectTimeoutMS: 2000,
+      serverSelectionTimeoutMS: timeoutMs,
+      connectTimeoutMS: timeoutMs,
     });
   }
 

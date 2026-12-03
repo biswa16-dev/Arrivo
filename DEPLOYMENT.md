@@ -25,10 +25,10 @@ This guide explains how to deploy **Arrivo** using a split cloud architecture:
 1. Push your latest repository changes to GitHub (`https://github.com/biswa16-dev/Arrivo.git`).
 2. Sign in to [Render](https://dashboard.render.com/).
 3. Click **New + > Blueprint** (or **Web Service**) and connect your GitHub repository `biswa16-dev/Arrivo`.
-   - If using **Blueprint**, Render automatically reads `render.yaml` (`arrivo-backend`, Node runtime, `buildCommand: npm install && npm run build`, `startCommand: npm run start -- -H 0.0.0.0`, `healthCheckPath: /api/health`).
+   - If using **Blueprint**, Render automatically reads `render.yaml` (`arrivo-backend`, Node runtime, `buildCommand: npm install --include=dev && npm run build`, `startCommand: npm run start -- -H 0.0.0.0`, `healthCheckPath: /api/health`).
    - If creating a **Web Service** manually, configure:
      - **Runtime:** Node
-     - **Build Command:** `npm install && npm run build`
+     - **Build Command:** `npm install --include=dev && npm run build`
      - **Start Command:** `npm run start -- -H 0.0.0.0`
      - **Health Check Path:** `/api/health`
 4. Set the following **Environment Variables** on Render:
