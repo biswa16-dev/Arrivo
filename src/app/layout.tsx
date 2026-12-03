@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Arrivo — Predictable Campus & Last-Mile Transit",
+  title: "Arrivo",
   description:
     "Real-time intra-campus shuttle tracking, stop-level crowd signals, bunching prevention, and fair-fare last-mile transparency for LPU.",
   icons: {
